@@ -5,7 +5,7 @@
 const APP_CONFIG = {
   VERSION: '2.1.0',
   API_URL: 'https://script.google.com/macros/s/AKfycbxKYDLT8S0cAaKa1Limy0vqJwuxEQUnaEF0vZ6NI9XWJWTDwggcgUnV6ASlqlMIztGIUQ/exec',
-  GOOGLE_CLIENT_ID: 'DAN_GOOGLE_CLIENT_ID_VAO_DAY',
+  GOOGLE_CLIENT_ID: '741610325436-07q48k36b199qsoa92c3bkj4jvr08r98.apps.googleusercontent.com',
   LS_PREFIX: 'CUACONG_V21_'
 };
 
