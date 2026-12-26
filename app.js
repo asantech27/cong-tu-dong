@@ -2200,14 +2200,69 @@ function renderKhoDoiTacView_() {
 
 function openDoiTacModal(maDT = '') {
   const d = maDT ? STATE.doiTac.find((x) => x.MaDT === maDT) : null;
-  const body = `<div class="space-y-2 text-xs"><div><label class="block text-[11px] font-semibold mb-1">Tên NCC / Thợ phụ *</label><input id="dtac-ten" value="${escHtml(d?.TenDT || '')}" placeholder="Ví dụ: Công ty Thiết bị Cửa ABC" class="w-full px-3 py-1.5 rounded-lg border" /></div><div class="grid grid-cols-2 gap-2"><div><label class="block text-[11px] font-semibold mb-1">Loại</label><select id="dtac-loai" class="w-full px-2 py-1.5 rounded-lg border"><option value="NCC" ${d?.LoaiDT === 'NCC' ? 'selected' : ''}>Nhà cung cấp</option><option value="THO_PHU" ${d?.LoaiDT === 'THO_PHU' ? 'selected' : ''}>Thợ phụ / Thầu ngoài</option></select></div><div><label class="block text-[11px] font-semibold mb-1">SĐT</label><input id="dtac-sdt" value="${escHtml(d?.SDT || '')}" placeholder="0901234567" class="w-full px-3 py-1.5 rounded-lg border" /></div></div><div class="grid grid-cols-2 gap-2"><div><label class="block text-[11px] font-semibold mb-1">Ngân hàng</label><input id="dtac-nh" value="${escHtml(d?.NganHang || '')}" placeholder="MB / VCB" class="w-full px-3 py-1.5 rounded-lg border" /></div><div><label class="block text-[11px] font-semibold mb-1">Số tài khoản</label><input id="dtac-stk" value="${escHtml(d?.SoTaiKhoan || '')}" placeholder="123456789" class="w-full px-3 py-1.5 rounded-lg border" /></div></div></div>`;
-  openModal(d ? `Sửa đối tác: ${d.MaDT}` : 'Thêm đối tác mới', body, `<button onclick="closeModal()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-xs">Hủy</button><button onclick="submitDoiTac_('${escHtml(maDT)}')" class="px-4 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold">Lưu</button>`);
+  const body = `
+    <div class="space-y-2.5 text-xs">
+      <div>
+        <label class="block text-[11px] font-semibold mb-1">Tên NCC / Thợ phụ *</label>
+        <input id="dtac-ten" value="${escHtml(d?.TenDT || '')}" placeholder="Ví dụ: Công ty Thiết bị Cửa ABC" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Loại</label>
+          <select id="dtac-loai" class="w-full px-2 py-1.5 rounded-lg border border-slate-300">
+            <option value="NCC" ${d?.LoaiDT === 'NCC' ? 'selected' : ''}>Nhà cung cấp</option>
+            <option value="THO_PHU" ${d?.LoaiDT === 'THO_PHU' ? 'selected' : ''}>Thợ phụ / Thầu ngoài</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">SĐT</label>
+          <input id="dtac-sdt" value="${escHtml(d?.SDT || '')}" placeholder="0901234567" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Mã số thuế</label>
+          <input id="dtac-mst" value="${escHtml(d?.MST || '')}" placeholder="031..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Ngân hàng</label>
+          <input id="dtac-nh" value="${escHtml(d?.NganHang || '')}" placeholder="MB / VCB" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Số tài khoản</label>
+          <input id="dtac-stk" value="${escHtml(d?.SoTaiKhoan || '')}" placeholder="123456789" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold mb-1">Địa chỉ</label>
+        <input id="dtac-dc" value="${escHtml(d?.DiaChi || '')}" placeholder="Số nhà, đường, quận/huyện..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold mb-1">Ghi chú</label>
+        <input id="dtac-gc" value="${escHtml(d?.GhiChu || '')}" placeholder="Thông tin liên hệ, điều khoản công nợ..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+      </div>
+    </div>`;
+  openModal(
+    d ? `Sửa đối tác: ${d.MaDT}` : 'Thêm đối tác mới',
+    body,
+    `<button onclick="closeModal()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-xs font-semibold">Hủy</button><button onclick="submitDoiTac_('${escHtml(maDT)}')" class="px-4 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold">Lưu</button>`
+  );
 }
 
 async function submitDoiTac_(maDT) {
   showLoader('Đang lưu đối tác...');
   try {
-    await apiCall('saveDoiTac', { MaDT: maDT, TenDT: document.getElementById('dtac-ten').value.trim(), LoaiDT: document.getElementById('dtac-loai').value, SDT: document.getElementById('dtac-sdt').value.trim(), NganHang: document.getElementById('dtac-nh').value.trim(), SoTaiKhoan: document.getElementById('dtac-stk').value.trim() }, { isWrite: true });
+    await apiCall('saveDoiTac', {
+      MaDT: maDT,
+      TenDT: document.getElementById('dtac-ten').value.trim(),
+      LoaiDT: document.getElementById('dtac-loai').value,
+      SDT: document.getElementById('dtac-sdt').value.trim(),
+      MST: document.getElementById('dtac-mst').value.trim(),
+      NganHang: document.getElementById('dtac-nh').value.trim(),
+      SoTaiKhoan: document.getElementById('dtac-stk').value.trim(),
+      DiaChi: document.getElementById('dtac-dc').value.trim(),
+      GhiChu: document.getElementById('dtac-gc').value.trim()
+    }, { isWrite: true });
     toast('Đã lưu đối tác!', 'success');
     closeModal();
     renderTabKho('DOI_TAC');
