@@ -37,6 +37,16 @@
         background: #ffffff !important;
       }
     }
+	  /* Chống gãy dòng tiêu đề cột & nới sát mép bảng trên điện thoại */
+	  table th {
+		white-space: nowrap;
+	  }
+	  @media (max-width: 640px) {
+		table th, table td {
+		  padding-left: 0.45rem !important;
+		  padding-right: 0.45rem !important;
+	  }
+	}    
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
