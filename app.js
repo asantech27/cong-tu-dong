@@ -804,7 +804,8 @@ async function renderTabBanLe() {
       <div class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold text-slate-900">Bán lẻ thiết bị</h2>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="openKhachHangListModal_()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300 text-xs font-semibold flex items-center gap-1"><i data-lucide="users" class="w-4 h-4"></i> Khách hàng</button>
             ${canDoiTra ? `<button onclick="openDoiTraModal()" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs font-semibold flex items-center gap-1"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Đổi trả</button>` : ''}
             <button onclick="openBanLeFormModal()" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold flex items-center gap-1 shadow-sm">
               <i data-lucide="plus" class="w-4 h-4"></i> Tạo đơn bán lẻ
@@ -1450,29 +1451,127 @@ function openQuickAddCustomerModal(onDoneCallback) {
   document.body.appendChild(sub);
 }
 
-async function submitQuickCustomer_(hasCb) {
-  const ten = document.getElementById('qkh-ten').value.trim();
+function openKhachHangListModal_() {
+  const canEditKH = ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH'].includes(STATE.user.vaiTro);
+  const body = `
+    <div class="space-y-3 text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="kh-list-search" oninput="renderKhachHangListRows_()" placeholder="Tìm mã KH, tên, SĐT, địa chỉ..."
+          class="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border border-slate-300 outline-none focus:ring-2 focus:ring-sky-500" />
+        ${canEditKH ? `<button type="button" onclick="openKhachHangFormModal_()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold shrink-0">+ Thêm KH</button>` : ''}
+      </div>
+      <div class="max-h-[60vh] overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100" id="kh-list-rows"></div>
+    </div>`;
+  openModal(`Danh sách khách hàng (${STATE.khachHang.length})`, body, `<button onclick="closeModal()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-xs font-semibold">Đóng</button>`);
+  renderKhachHangListRows_();
+}
+
+function renderKhachHangListRows_() {
+  const box = document.getElementById('kh-list-rows');
+  if (!box) return;
+  const canEditKH = ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH'].includes(STATE.user.vaiTro);
+  const kw = (document.getElementById('kh-list-search')?.value || '').toLowerCase().trim();
+  const list = (STATE.khachHang || []).slice().reverse().filter((k) =>
+    !kw ||
+    String(k.MaKH).toLowerCase().includes(kw) ||
+    String(k.TenKH).toLowerCase().includes(kw) ||
+    String(k.SDT).toLowerCase().includes(kw) ||
+    String(k.DiaChi).toLowerCase().includes(kw)
+  );
+  if (!list.length) {
+    box.innerHTML = `<div class="py-8 text-center text-slate-400">Không tìm thấy khách hàng nào.</div>`;
+    return;
+  }
+  const nhomLabel = { LE: 'Khách lẻ', DL1: 'Đại lý 1', DL2: 'Đại lý 2' };
+  box.innerHTML = list.map((k) => {
+    const no = Number(k.CongNoPhaiThu || 0);
+    return `
+      <div class="p-2.5 flex items-start justify-between gap-2 hover:bg-slate-50">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-bold text-slate-900">${escHtml(k.TenKH)}</span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${escHtml(k.MaKH)}</span>
+            <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 text-[10px] font-semibold">${nhomLabel[k.NhomGia] || escHtml(k.NhomGia || 'LE')}</span>
+          </div>
+          <div class="text-[11px] text-slate-600 mt-0.5">
+            SĐT: <b>${escHtml(k.SDT || '—')}</b>${k.MST ? ` • MST: ${escHtml(k.MST)}` : ''}${no > 0 ? ` • <span class="text-red-600 font-semibold">Nợ: ${fmtMoney(no)}</span>` : ''}
+          </div>
+          ${k.DiaChi ? `<div class="text-[11px] text-slate-400 truncate">${escHtml(k.DiaChi)}</div>` : ''}
+        </div>
+        ${canEditKH ? `<button type="button" onclick="openKhachHangFormModal_('${escHtml(k.MaKH)}')" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold text-[11px] shrink-0">Sửa</button>` : ''}
+      </div>`;
+  }).join('');
+}
+
+function openKhachHangFormModal_(maKH = '') {
+  document.getElementById('kh-form-overlay')?.remove();
+  const k = maKH ? STATE.khachHang.find((x) => x.MaKH === maKH) : null;
+  const html = `
+    <div id="kh-form-overlay" class="fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-3">
+      <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden text-xs">
+        <div class="px-4 py-3 border-b font-bold text-slate-900 flex items-center justify-between">
+          <span>${k ? `Sửa khách hàng: ${escHtml(k.MaKH)}` : 'Thêm khách hàng mới'}</span>
+          <button type="button" onclick="document.getElementById('kh-form-overlay')?.remove()" class="text-slate-400 hover:text-slate-700 text-base font-bold">&times;</button>
+        </div>
+        <div class="p-4 space-y-2.5">
+          <div>
+            <label class="block text-[11px] font-semibold mb-1">Tên khách hàng *</label>
+            <input id="khf-ten" value="${escHtml(k?.TenKH || '')}" placeholder="Nguyễn Văn A / Công ty..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-semibold mb-1">Số điện thoại</label>
+              <input id="khf-sdt" value="${escHtml(k?.SDT || '')}" placeholder="090..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold mb-1">Nhóm giá</label>
+              <select id="khf-nhom" class="w-full px-2 py-1.5 rounded-lg border border-slate-300">
+                <option value="LE" ${!k || k.NhomGia === 'LE' ? 'selected' : ''}>Khách lẻ (LE)</option>
+                <option value="DL1" ${k?.NhomGia === 'DL1' ? 'selected' : ''}>Đại lý cấp 1 (DL1)</option>
+                <option value="DL2" ${k?.NhomGia === 'DL2' ? 'selected' : ''}>Đại lý cấp 2 (DL2)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold mb-1">Mã số thuế (nếu xuất VAT)</label>
+            <input id="khf-mst" value="${escHtml(k?.MST || '')}" placeholder="031..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold mb-1">Địa chỉ</label>
+            <input id="khf-dc" value="${escHtml(k?.DiaChi || '')}" placeholder="Số nhà, đường, quận/huyện..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold mb-1">Ghi chú</label>
+            <input id="khf-gc" value="${escHtml(k?.GhiChu || '')}" placeholder="Ghi chú thêm..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+          </div>
+        </div>
+        <div class="px-4 py-3 bg-slate-50 border-t flex justify-end gap-2">
+          <button type="button" onclick="document.getElementById('kh-form-overlay')?.remove()" class="px-3 py-1.5 rounded-lg bg-slate-200 font-semibold">Hủy</button>
+          <button type="button" onclick="submitKhachHangForm_('${escHtml(k?.MaKH || '')}')" class="px-4 py-1.5 rounded-lg bg-sky-600 text-white font-bold">Lưu khách hàng</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+async function submitKhachHangForm_(maKH = '') {
+  const ten = document.getElementById('khf-ten').value.trim();
   if (!ten) return toast('Vui lòng nhập tên khách hàng.', 'error');
   showLoader('Đang lưu khách hàng...');
   try {
     const res = await apiCall('saveKhachHang', {
+      MaKH: maKH,
       TenKH: ten,
-      SDT: document.getElementById('qkh-sdt').value.trim(),
-      NhomGia: document.getElementById('qkh-nhom').value,
-      DiaChi: document.getElementById('qkh-dc').value.trim()
+      SDT: document.getElementById('khf-sdt').value.trim(),
+      NhomGia: document.getElementById('khf-nhom').value,
+      MST: document.getElementById('khf-mst').value.trim(),
+      DiaChi: document.getElementById('khf-dc').value.trim(),
+      GhiChu: document.getElementById('khf-gc').value.trim()
     }, { isWrite: true });
     STATE.khachHang = res.list || [];
-    document.getElementById('quick-kh-overlay')?.remove();
-    toast('Đã thêm khách: ' + res.saved.TenKH, 'success');
-    if (hasCb && typeof window._quickKhCb === 'function') {
-      window._quickKhCb(res.saved);
-    } else if (STATE.activeTab === 'BAN_LE') {
-      BL_STATE.maKH = res.saved.MaKH;
-      BL_STATE.tenKH = res.saved.TenKH;
-      BL_STATE.sdt = res.saved.SDT || '';
-      BL_STATE.nhomGia = res.saved.NhomGia || 'LE';
-      renderBanLeModalContent_();
-    }
+    document.getElementById('kh-form-overlay')?.remove();
+    toast((maKH ? 'Đã cập nhật: ' : 'Đã thêm khách: ') + res.saved.TenKH, 'success');
+    renderKhachHangListRows_();
   } catch (err) {
     toast(err.message, 'error');
   } finally {
