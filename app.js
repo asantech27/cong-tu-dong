@@ -858,6 +858,20 @@ function filterBanLeTable_() {
   tbody.innerHTML = rows.map((d) => {
     const isChot = d.TrangThai === 'DA_CHOT';
     const isLockedKD = STATE.user.vaiTro === 'KINH_DOANH' && (isChot || Number(d.DaThanhToan || 0) > 0);
+    const dtList = (STATE.doiTra || []).filter((x) => String(x.MaThamChieu || '').trim() === String(d.MaDon || '').trim());
+    const hasDoiTra = dtList.length > 0;
+    const tongHoan = dtList.reduce((s, x) => s + (Number(x.SoTienHoan) || 0), 0);
+
+    let statusHtml = `
+      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${isChot ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+        ${isChot ? 'Đã chốt' : 'Lưu tạm'}
+      </span>`;
+    if (hasDoiTra) {
+      statusHtml = `
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700">Đã đổi trả</span>
+        <div class="text-[10px] text-rose-600 mt-0.5">${dtList.map((x) => escHtml(x.MaDTra)).join(', ')}${tongHoan > 0 ? ` • Hoàn ${fmtMoney(tongHoan)}` : ''}</div>`;
+    }
+
     return `
       <tr class="hover:bg-slate-50">
         <td class="px-3 py-2.5">
@@ -876,11 +890,7 @@ function filterBanLeTable_() {
           <div class="text-emerald-700 font-medium">${fmtMoney(d.DaThanhToan)}</div>
           <div class="text-[11px] ${Number(d.ConNo) > 0 ? 'text-red-600 font-semibold' : 'text-slate-400'}">Nợ: ${fmtMoney(d.ConNo)}</div>
         </td>
-        <td class="px-3 py-2.5 text-center">
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${isChot ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
-            ${isChot ? 'Đã chốt' : 'Lưu tạm'}
-          </span>
-        </td>
+        <td class="px-3 py-2.5 text-center">${statusHtml}</td>
         <td class="px-3 py-2.5 text-right space-x-1 whitespace-nowrap">
           <button onclick="previewSavedBanLeBill('${escHtml(d.MaDon)}')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]">Bill</button>
           <button onclick="openBanLeFormModal('${escHtml(d.MaDon)}')" class="px-2 py-1 rounded ${isLockedKD ? 'bg-slate-100 text-slate-500' : 'bg-sky-50 hover:bg-sky-100 text-sky-700'} font-semibold text-[11px]">
