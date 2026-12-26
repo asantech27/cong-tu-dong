@@ -1837,11 +1837,74 @@ function renderKhoNhapView_() {
               <td class="px-3 py-2.5"><div class="font-bold">${escHtml(p.MaPN)}</div><div class="text-[10px] text-slate-400">${escHtml(String(p.NgayNhap).substring(0, 10))}</div></td>
               <td class="px-3 py-2.5">${escHtml(p.TenNCC || '—')} <div class="text-[10px] text-slate-500">${escHtml(p.SoHoaDonNCC || '')} ${p.CoHoaDonVAT === true || String(p.CoHoaDonVAT).toUpperCase() === 'TRUE' ? '<span class="px-1 bg-sky-100 text-sky-700 rounded">VAT</span>' : ''}</div></td>
               ${canSeeFinance() ? `<td class="px-3 py-2.5 text-right"><div class="font-bold">${fmtMoney(p.TongThanhToan)}</div><div class="text-[10px] text-red-600">Nợ: ${fmtMoney(p.ConNo)}</div></td>` : ''}
-              <td class="px-3 py-2.5 text-center">${p.AnhChungTuID ? `<a href="${driveFullUrl(p.AnhChungTuID)}" target="_blank" class="text-sky-600 font-semibold underline">Xem ảnh</a>` : '—'}</td>
+              <td class="px-3 py-2.5 text-center space-x-1.5 whitespace-nowrap">
+                ${p.AnhChungTuID ? `<a href="${driveFullUrl(p.AnhChungTuID)}" target="_blank" class="text-sky-600 font-semibold underline">Xem ảnh</a>` : ''}
+                <button type="button" onclick="openPnImgModal_('${escHtml(p.MaPN)}')" class="px-2 py-1 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                  ${p.AnhChungTuID ? 'Đổi ảnh' : '+ Ảnh'}
+                </button>
+              </td>
             </tr>`).join('') : `<tr><td colspan="4" class="py-8 text-center text-slate-400">Chưa có phiếu nhập nào.</td></tr>`}
         </tbody>
       </table>
     </div>`;
+}
+
+function openPnImgModal_(maPN) {
+  const p = STATE.phieuNhap.find((x) => x.MaPN === maPN);
+  if (!p) return;
+  const hasImg = !!String(p.AnhChungTuID || '').trim();
+  const body = `
+    <div class="space-y-3 text-xs">
+      <div class="text-slate-600">Phiếu nhập: <b class="text-slate-900">${escHtml(maPN)}</b> ${p.TenNCC ? '- ' + escHtml(p.TenNCC) : ''}</div>
+      ${hasImg ? `
+        <div class="p-2 rounded-xl bg-slate-50 border flex items-center gap-3">
+          <a href="${driveFullUrl(p.AnhChungTuID)}" target="_blank">
+            <img src="https://drive.google.com/thumbnail?id=${escHtml(p.AnhChungTuID)}&sz=w400" class="w-16 h-16 rounded-lg object-cover border bg-white" />
+          </a>
+          <div class="space-y-1">
+            <div class="text-[11px] text-slate-600">Đang có ảnh chứng từ (bấm ảnh để xem rõ).</div>
+            <div class="text-[11px] text-amber-600">Nếu tải ảnh mới, ảnh cũ sẽ tự chuyển vào thùng rác Drive.</div>
+          </div>
+        </div>` : `<div class="text-[11px] text-slate-500">Phiếu nhập này chưa có ảnh chứng từ.</div>`}
+      <div class="p-2.5 rounded-xl border border-slate-200 flex flex-wrap items-center gap-2">
+        <label class="px-3 py-1.5 rounded-lg bg-slate-800 text-white font-semibold cursor-pointer inline-flex items-center gap-1">
+          <i data-lucide="camera" class="w-4 h-4"></i> Chụp ảnh
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleUpdatePnImg_(this, '${escHtml(maPN)}')" />
+        </label>
+        <label class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 font-semibold cursor-pointer inline-flex items-center gap-1">
+          <i data-lucide="image" class="w-4 h-4"></i> Chọn từ máy
+          <input type="file" accept="image/*" class="hidden" onchange="handleUpdatePnImg_(this, '${escHtml(maPN)}')" />
+        </label>
+      </div>
+    </div>`;
+  openModal('Ảnh chứng từ phiếu nhập', body, `<button onclick="closeModal()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-xs font-semibold">Đóng</button>`);
+  if (window.lucide) lucide.createIcons();
+}
+
+async function handleUpdatePnImg_(input, maPN) {
+  const file = input.files?.[0];
+  if (!file) return;
+  const p = STATE.phieuNhap.find((x) => x.MaPN === maPN);
+  const oldId = p ? String(p.AnhChungTuID || '').trim() : '';
+  showLoader('Đang nén & cập nhật ảnh phiếu nhập...');
+  try {
+    const comp = await compressImageFile(file);
+    const up = await apiCall('uploadImage', {
+      base64: comp.base64,
+      fileName: 'PN_' + maPN + '_' + comp.fileName,
+      mimeType: comp.mimeType,
+      oldFileId: oldId
+    }, { isWrite: true });
+    await apiCall('updateAnhPhieuNhap', { MaPN: maPN, AnhChungTuID: up.fileId }, { isWrite: true });
+    if (p) p.AnhChungTuID = up.fileId;
+    toast(`Đã cập nhật ảnh cho ${maPN} (${comp.sizeKB}KB)!`, 'success');
+    closeModal();
+    renderKhoNhapView_();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
 }
 
 function openPhieuNhapModal() {
