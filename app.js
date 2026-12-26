@@ -1451,6 +1451,36 @@ function openQuickAddCustomerModal(onDoneCallback) {
   document.body.appendChild(sub);
 }
 
+async function submitQuickCustomer_(hasCb) {
+  const ten = document.getElementById('qkh-ten').value.trim();
+  if (!ten) return toast('Vui lòng nhập tên khách hàng.', 'error');
+  showLoader('Đang lưu khách hàng...');
+  try {
+    const res = await apiCall('saveKhachHang', {
+      TenKH: ten,
+      SDT: document.getElementById('qkh-sdt').value.trim(),
+      NhomGia: document.getElementById('qkh-nhom').value,
+      DiaChi: document.getElementById('qkh-dc').value.trim()
+    }, { isWrite: true });
+    STATE.khachHang = res.list || [];
+    document.getElementById('quick-kh-overlay')?.remove();
+    toast('Đã thêm khách: ' + res.saved.TenKH, 'success');
+    if (hasCb && typeof window._quickKhCb === 'function') {
+      window._quickKhCb(res.saved);
+    } else if (STATE.activeTab === 'BAN_LE') {
+      BL_STATE.maKH = res.saved.MaKH;
+      BL_STATE.tenKH = res.saved.TenKH;
+      BL_STATE.sdt = res.saved.SDT || '';
+      BL_STATE.nhomGia = res.saved.NhomGia || 'LE';
+      renderBanLeModalContent_();
+    }
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
 function openKhachHangListModal_() {
   const canEditKH = ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH'].includes(STATE.user.vaiTro);
   const body = `
