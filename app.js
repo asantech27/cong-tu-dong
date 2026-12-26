@@ -1700,8 +1700,19 @@ async function submitQuickPrice_(maVT) {
   } catch (err) { toast(err.message, 'error'); } finally { hideLoader(); }
 }
 
+let VT_IMG_STATE = { anhID: '', anhThumb: '' };
+
 function openVatTuModal(maVT = '') {
   const v = maVT ? STATE.vatTu.find((x) => x.MaVT === maVT) : null;
+  VT_IMG_STATE = {
+    anhID: String(v?.AnhID || '').trim(),
+    anhThumb: String(v?.AnhThumb || '').trim()
+  };
+
+  const imgPreviewHtml = VT_IMG_STATE.anhThumb
+    ? `<div class="flex items-center gap-2"><a href="${escHtml(VT_IMG_STATE.anhThumb)}" target="_blank"><img src="${escHtml(VT_IMG_STATE.anhThumb)}" class="w-12 h-12 rounded-lg object-cover border" /></a><button type="button" onclick="clearVtImage_()" class="px-2 py-1 rounded bg-red-50 text-red-600 text-[11px] font-semibold border border-red-200">Xóa ảnh</button></div>`
+    : `<span class="text-[11px] text-slate-500">Chưa có ảnh vật tư.</span>`;
+
   const body = `
     <div class="space-y-2.5 text-xs">
       <div class="grid sm:grid-cols-3 gap-2">
@@ -1727,9 +1738,54 @@ function openVatTuModal(maVT = '') {
         <div><label class="block text-[11px] font-semibold mb-1">Tồn tối thiểu cảnh báo</label><input id="vt-min" type="number" step="0.01" value="${v ? (v.TonToiThieu || 0) : 2}" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" /></div>
         ${canSeeFinance() ? `<div><label class="block text-[11px] font-semibold mb-1">Giá vốn BQ chưa VAT (đ)</label><input id="vt-gv" type="text" inputmode="numeric" value="${fmtMoneyInputVal(v?.GiaVonBQ)}" placeholder="5.000.000" oninput="handleMoneyInputLive(this)" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" /></div>` : ''}
       </div>
+      <div class="p-2.5 rounded-xl border border-slate-200 flex flex-wrap items-center gap-2">
+        <label class="px-3 py-1.5 rounded-lg bg-slate-800 text-white font-semibold cursor-pointer inline-flex items-center gap-1">
+          <i data-lucide="camera" class="w-4 h-4"></i> Chụp ảnh
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleVtImageUpload_(this)" />
+        </label>
+        <label class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 font-semibold cursor-pointer inline-flex items-center gap-1">
+          <i data-lucide="image" class="w-4 h-4"></i> Chọn từ máy
+          <input type="file" accept="image/*" class="hidden" onchange="handleVtImageUpload_(this)" />
+        </label>
+        <div id="vt-img-preview">${imgPreviewHtml}</div>
+      </div>
     </div>`;
   const footer = `<button onclick="closeModal()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-xs font-semibold">Đóng</button><button onclick="submitVatTu_()" class="px-4 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold">Lưu vật tư</button>`;
   openModal(v ? `Chi tiết vật tư: ${v.MaVT}` : 'Thêm vật tư mới', body, footer);
+  if (window.lucide) lucide.createIcons();
+}
+
+async function handleVtImageUpload_(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  showLoader('Đang nén & tải ảnh vật tư...');
+  try {
+    const comp = await compressImageFile(file);
+    const res = await apiCall('uploadImage', {
+      base64: comp.base64,
+      fileName: 'VT_' + comp.fileName,
+      mimeType: comp.mimeType,
+      oldFileId: VT_IMG_STATE.anhID
+    }, { isWrite: true });
+    VT_IMG_STATE.anhID = res.fileId;
+    VT_IMG_STATE.anhThumb = res.thumbUrl;
+    document.getElementById('vt-img-preview').innerHTML = `
+      <div class="flex items-center gap-2">
+        <a href="${escHtml(res.thumbUrl)}" target="_blank"><img src="${escHtml(res.thumbUrl)}" class="w-12 h-12 rounded-lg object-cover border" /></a>
+        <span class="text-emerald-700 font-semibold text-[11px]">Đã tải (${comp.sizeKB}KB) - Nhớ bấm Lưu vật tư</span>
+        <button type="button" onclick="clearVtImage_()" class="px-2 py-1 rounded bg-red-50 text-red-600 text-[11px] font-semibold border border-red-200">Xóa</button>
+      </div>`;
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function clearVtImage_() {
+  VT_IMG_STATE = { anhID: '', anhThumb: '' };
+  const el = document.getElementById('vt-img-preview');
+  if (el) el.innerHTML = `<span class="text-[11px] text-slate-500">Đã gỡ ảnh - Nhớ bấm Lưu vật tư.</span>`;
 }
 
 async function submitVatTu_() {
@@ -1745,13 +1801,16 @@ async function submitVatTu_() {
     GiaBanLe: parseMoneyInput(document.getElementById('vt-gle').value),
     GiaDL1: parseMoneyInput(document.getElementById('vt-gdl1').value),
     GiaDL2: parseMoneyInput(document.getElementById('vt-gdl2').value),
-    TonToiThieu: Number(document.getElementById('vt-min').value || 0)
+    TonToiThieu: Number(document.getElementById('vt-min').value || 0),
+    AnhID: VT_IMG_STATE.anhID,
+    AnhThumb: VT_IMG_STATE.anhThumb
   };
   const gvEl = document.getElementById('vt-gv');
   if (gvEl) payload.GiaVonBQ = parseMoneyInput(gvEl.value);
   showLoader('Đang lưu vật tư...');
   try {
-    await apiCall('saveVatTu', payload, { isWrite: true });
+    const updatedList = await apiCall('saveVatTu', payload, { isWrite: true });
+    if (Array.isArray(updatedList)) STATE.vatTu = updatedList;
     toast('Đã lưu vật tư!', 'success');
     closeModal();
     renderTabKho('TON_KHO');
