@@ -1632,8 +1632,8 @@ function renderKhoTonView_() {
         <table class="w-full text-xs text-left">
           <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
             <tr>
-              <th class="px-3 py-2.5">Mã / Tên vật tư</th>
-              <th class="px-3 py-2.5 text-center">Thực tế / Giữ / Khả dụng</th>
+              <th class="px-3 py-2.5 min-w-[180px]">Mã VT &amp; Tên vật tư</th>
+              <th class="px-3 py-2.5 text-center">T.tế/Giữ/K.dụng</th>
               ${canSeeFinance() ? `<th class="px-3 py-2.5 text-right">Giá vốn BQ</th>` : ''}
               <th class="px-3 py-2.5 text-right">Giá Lẻ / ĐL1 / ĐL2</th>
               <th class="px-3 py-2.5 text-right">Sửa</th>
