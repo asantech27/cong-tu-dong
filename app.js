@@ -3088,16 +3088,37 @@ function renderCongNoPhaiTraView_() {
   box.innerHTML = `<div class="bg-white rounded-2xl border overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="px-3 py-2">Đối tác</th><th class="px-3 py-2">Loại / SĐT</th><th class="px-3 py-2 text-right">Phải trả</th><th class="px-3 py-2 text-right">Trả nợ</th></tr></thead><tbody class="divide-y">${list.length ? list.map((d) => `<tr><td class="px-3 py-2 font-bold">${escHtml(d.TenDT)}<div class="text-[10px] font-normal text-slate-400">${escHtml(d.MaDT)}</div></td><td class="px-3 py-2">${escHtml(d.LoaiDT)} · ${escHtml(d.SDT)}</td><td class="px-3 py-2 text-right font-bold text-rose-600">${fmtMoney(d.CongNoPhaiTra)}</td><td class="px-3 py-2 text-right"><button onclick="openThuChiModal('CHI','${escHtml(d.MaDT)}','${escHtml(d.TenDT)}',${Number(d.CongNoPhaiTra)})" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-semibold text-[11px]">Trả tiền</button></td></tr>`).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">Không có nợ phải trả.</td></tr>`}</tbody></table></div>`;
 }
 
-function openThuChiModal(defaultLoai = 'THU', maDT = '', tenDT = '', defaultMoney = 0) {
+function openThuChiModal(defaultLoai = 'THU', maDT = '', tenDT = '', defaultMoney = 0, defaultRef = '', defaultNhom = 'CONG_TRINH') {
   const isKD = STATE.user.vaiTro === 'KINH_DOANH';
   const body = `
     <div class="space-y-2.5 text-xs">
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="block text-[11px] font-semibold mb-1">Loại phiếu</label><select id="tc-loai" ${isKD ? 'disabled' : ''} class="w-full px-2 py-1.5 rounded border"><option value="THU" ${defaultLoai === 'THU' ? 'selected' : ''}>Phiếu Thu</option>${!isKD ? `<option value="CHI" ${defaultLoai === 'CHI' ? 'selected' : ''}>Phiếu Chi</option>` : ''}</select></div>
-        <div><label class="block text-[11px] font-semibold mb-1">Nhóm giao dịch</label><select id="tc-nhom" class="w-full px-2 py-1.5 rounded border"><option value="CONG_TRINH">Công trình</option><option value="BAN_LE">Bán lẻ</option><option value="TRA_NCC">Trả NCC</option><option value="TRA_THO">Trả thợ ngoài</option><option value="KHAC">Khác</option></select></div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Loại phiếu</label>
+          <select id="tc-loai" ${isKD ? 'disabled' : ''} onchange="previewTcVietQr_()" class="w-full px-2 py-1.5 rounded border">
+            <option value="THU" ${defaultLoai === 'THU' ? 'selected' : ''}>Phiếu Thu</option>
+            ${!isKD ? `<option value="CHI" ${defaultLoai === 'CHI' ? 'selected' : ''}>Phiếu Chi</option>` : ''}
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Nhóm giao dịch</label>
+          <select id="tc-nhom" onchange="refreshTcRefOptions_()" class="w-full px-2 py-1.5 rounded border">
+            <option value="CONG_TRINH" ${defaultNhom === 'CONG_TRINH' ? 'selected' : ''}>Công trình</option>
+            <option value="BAN_LE" ${defaultNhom === 'BAN_LE' ? 'selected' : ''}>Bán lẻ</option>
+            <option value="TRA_NCC" ${defaultNhom === 'TRA_NCC' ? 'selected' : ''}>Trả NCC</option>
+            <option value="TRA_THO" ${defaultNhom === 'TRA_THO' ? 'selected' : ''}>Trả thợ ngoài</option>
+            <option value="KHAC" ${defaultNhom === 'KHAC' ? 'selected' : ''}>Khác</option>
+          </select>
+        </div>
       </div>
+
+      <div id="tc-ref-picker-wrap">
+        <label class="block text-[11px] font-semibold mb-1">Chọn nhanh từ dữ liệu <span id="tc-ref-loading" class="text-sky-600 font-normal hidden">(Đang tải danh sách...)</span></label>
+        <select id="tc-ref-select" onchange="onSelectTcRef_()" class="w-full px-2 py-1.5 rounded border bg-sky-50/50 border-sky-200"></select>
+      </div>
+
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="block text-[11px] font-semibold mb-1">Mã tham chiếu (BL/CT/PN)</label><input id="tc-ref" placeholder="Ví dụ: CT0001" class="w-full px-3 py-1.5 rounded border" /></div>
+        <div><label class="block text-[11px] font-semibold mb-1">Mã tham chiếu (BL/CT/PN)</label><input id="tc-ref" value="${escHtml(defaultRef)}" placeholder="Ví dụ: CT0001" class="w-full px-3 py-1.5 rounded border" /></div>
         <div><label class="block text-[11px] font-semibold mb-1">Ngày giao dịch</label><input id="tc-ngay" type="date" value="${todayStr()}" class="w-full px-3 py-1.5 rounded border" /></div>
       </div>
       <div class="grid grid-cols-2 gap-2">
@@ -3108,10 +3129,118 @@ function openThuChiModal(defaultLoai = 'THU', maDT = '', tenDT = '', defaultMone
         <div><label class="block text-[11px] font-semibold mb-1">Số tiền (đ) *</label><input id="tc-tien" type="text" inputmode="numeric" value="${fmtMoneyInputVal(defaultMoney)}" placeholder="Ví dụ: 5.000.000" oninput="handleMoneyInputLive(this); previewTcVietQr_();" class="w-full px-3 py-1.5 rounded border font-bold" /></div>
         <div><label class="block text-[11px] font-semibold mb-1">Hình thức</label><select id="tc-ht" onchange="previewTcVietQr_()" class="w-full px-2 py-1.5 rounded border"><option value="CHUYEN_KHOAN_VIETQR">Chuyển khoản VietQR</option><option value="TIEN_MAT">Tiền mặt</option></select></div>
       </div>
-      <div><label class="block text-[11px] font-semibold mb-1">Nội dung *</label><input id="tc-nd" placeholder="Ví dụ: Tạm ứng đợt 1 cổng trượt CT0001" oninput="previewTcVietQr_()" class="w-full px-3 py-1.5 rounded border" /></div>
+      <div><label class="block text-[11px] font-semibold mb-1">Nội dung *</label><input id="tc-nd" placeholder="Ví dụ: Tạm ứng / Thu tiền công trình CT0001" oninput="previewTcVietQr_()" class="w-full px-3 py-1.5 rounded border" /></div>
       <div id="tc-vietqr-box" class="text-center hidden pt-2"></div>
     </div>`;
   openModal('Lập phiếu Thu / Chi', body, `<button onclick="closeModal()" class="px-3 py-1.5 rounded bg-slate-200 text-xs">Hủy</button><button onclick="submitThuChi_()" class="px-4 py-1.5 rounded bg-sky-600 text-white text-xs font-bold">Lưu phiếu</button>`);
+  refreshTcRefOptions_(defaultRef);
+  ensureTcLookupData_();
+  previewTcVietQr_();
+}
+
+async function ensureTcLookupData_() {
+  const needCT = !_LOADED_TABS.CONG_TRINH && !(STATE.congTrinh && STATE.congTrinh.length);
+  const needBL = !_LOADED_TABS.BAN_LE && !(STATE.donBanLe && STATE.donBanLe.length);
+  const needKho = !STATE.user || !['KINH_DOANH'].includes(STATE.user.vaiTro) ? (!_LOADED_TABS.KHO && !(STATE.phieuNhap && STATE.phieuNhap.length)) : false;
+  if (!needCT && !needBL && !needKho) return;
+
+  document.getElementById('tc-ref-loading')?.classList.remove('hidden');
+  try {
+    const jobs = [];
+    if (needCT) jobs.push(apiCall('getCongTrinhData', {}).then((r) => { STATE.congTrinh = r.congTrinh || []; _LOADED_TABS.CONG_TRINH = true; }));
+    if (needBL) jobs.push(apiCall('getBanLeData', {}).then((r) => { STATE.donBanLe = r.donBanLe || []; _LOADED_TABS.BAN_LE = true; }));
+    if (needKho) jobs.push(apiCall('getKhoData', {}).then((r) => { STATE.phieuNhap = r.phieuNhap || []; }));
+    await Promise.all(jobs);
+    refreshTcRefOptions_();
+  } catch (e) {} finally {
+    document.getElementById('tc-ref-loading')?.classList.add('hidden');
+  }
+}
+
+function refreshTcRefOptions_(preselectRef = '') {
+  const sel = document.getElementById('tc-ref-select');
+  const wrap = document.getElementById('tc-ref-picker-wrap');
+  const nhom = document.getElementById('tc-nhom')?.value || 'CONG_TRINH';
+  if (!sel || !wrap) return;
+
+  let opts = [];
+  if (nhom === 'CONG_TRINH') {
+    const list = (STATE.congTrinh || []).filter((c) => c.TrangThaiTienDo !== 'HUY').slice().sort((a, b) => (Number(b.ConPhaiThu || 0) > 0 ? 1 : 0) - (Number(a.ConPhaiThu || 0) > 0 ? 1 : 0));
+    opts = list.map((c) => {
+      const no = Number(c.ConPhaiThu || 0);
+      return {
+        ref: c.MaCT,
+        maDT: c.MaKH || '',
+        tenDT: c.TenKH || '',
+        money: no > 0 ? no : 0,
+        note: `Thu tiền công trình ${c.MaCT} - ${c.TenCongTrinh}`,
+        label: `${c.MaCT} · ${c.TenCongTrinh} (${c.TenKH || '—'})${no > 0 ? ' — Còn thu: ' + fmtMoney(no) : ' — Đã thu đủ'}`
+      };
+    });
+  } else if (nhom === 'BAN_LE') {
+    const list = (STATE.donBanLe || []).slice().reverse().sort((a, b) => (Number(b.ConNo || 0) > 0 ? 1 : 0) - (Number(a.ConNo || 0) > 0 ? 1 : 0));
+    opts = list.map((d) => {
+      const no = Number(d.ConNo || 0);
+      return {
+        ref: d.MaDon,
+        maDT: d.MaKH || '',
+        tenDT: d.TenKH || '',
+        money: no > 0 ? no : 0,
+        note: `Thu nợ đơn bán lẻ ${d.MaDon}`,
+        label: `${d.MaDon} · ${d.TenKH || 'Khách lẻ'}${no > 0 ? ' — Nợ: ' + fmtMoney(no) : ' — Đủ'}`
+      };
+    });
+  } else if (nhom === 'TRA_NCC') {
+    const pnList = (STATE.phieuNhap || []).slice().reverse().sort((a, b) => (Number(b.ConNo || 0) > 0 ? 1 : 0) - (Number(a.ConNo || 0) > 0 ? 1 : 0));
+    opts = pnList.map((p) => {
+      const no = Number(p.ConNo || 0);
+      return {
+        ref: p.MaPN,
+        maDT: p.MaNCC || '',
+        tenDT: p.TenNCC || '',
+        money: no > 0 ? no : 0,
+        note: `Thanh toán phiếu nhập ${p.MaPN}`,
+        label: `${p.MaPN} · ${p.TenNCC || 'NCC'}${no > 0 ? ' — Nợ: ' + fmtMoney(no) : ' — Đủ'}`
+      };
+    });
+  } else if (nhom === 'TRA_THO') {
+    const thoList = (STATE.doiTac || []).filter((d) => d.LoaiDT === 'THO_PHU');
+    opts = thoList.map((t) => ({
+      ref: '',
+      maDT: t.MaDT,
+      tenDT: t.TenDT,
+      money: Number(t.CongNoPhaiTra || 0),
+      note: `Thanh toán công thợ ${t.TenDT}`,
+      label: `${t.MaDT} · ${t.TenDT}${Number(t.CongNoPhaiTra || 0) > 0 ? ' — Nợ: ' + fmtMoney(t.CongNoPhaiTra) : ''}`
+    }));
+  }
+
+  if (nhom === 'KHAC') {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  window._TC_REF_OPTS = opts;
+  const curRef = preselectRef || document.getElementById('tc-ref')?.value.trim() || '';
+  sel.innerHTML = `<option value="">-- Chọn từ danh sách (${opts.length}) hoặc tự nhập bên dưới --</option>` +
+    opts.map((o, idx) => `<option value="${idx}" ${curRef && o.ref === curRef ? 'selected' : ''}>${escHtml(o.label)}</option>`).join('');
+}
+
+function onSelectTcRef_() {
+  const idx = document.getElementById('tc-ref-select')?.value;
+  if (idx === '' || idx === undefined || !window._TC_REF_OPTS) return;
+  const item = window._TC_REF_OPTS[Number(idx)];
+  if (!item) return;
+
+  document.getElementById('tc-ref').value = item.ref || '';
+  if (item.maDT) document.getElementById('tc-madt').value = item.maDT;
+  if (item.tenDT) document.getElementById('tc-tendt').value = item.tenDT;
+  if (item.money > 0) document.getElementById('tc-tien').value = fmtMoneyInputVal(item.money);
+  const ndEl = document.getElementById('tc-nd');
+  if (ndEl && (!ndEl.value.trim() || ndEl.dataset.auto === '1')) {
+    ndEl.value = item.note || '';
+    ndEl.dataset.auto = '1';
+  }
   previewTcVietQr_();
 }
 
