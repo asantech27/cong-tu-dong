@@ -3023,17 +3023,22 @@ async function renderTabThuChi(subTab = TC_SUBTAB) {
   }
 
   try {
-    const calls = [apiCall('getThuChiData', {}), apiCall('getDanhMucKho', {})];
-    if (STATE.user.vaiTro === 'KINH_DOANH') {
-      calls.push(apiCall('getBanLeData', {}), apiCall('getCongTrinhData', {}));
-    }
+    const calls = [
+      apiCall('getThuChiData', {}),
+      apiCall('getDanhMucKho', {}),
+      apiCall('getBanLeData', {}),
+      apiCall('getCongTrinhData', {})
+    ];
+    if (canSeeFinance()) calls.push(apiCall('getKhoData', {}));
     const res = await Promise.all(calls);
     STATE.thuChi = res[0].thuChi || [];
     STATE.khachHang = res[1].khachHang || [];
     STATE.doiTac = res[1].doiTac || [];
-    if (STATE.user.vaiTro === 'KINH_DOANH') {
-      STATE.donBanLe = res[2].donBanLe || [];
-      STATE.congTrinh = res[3].congTrinh || [];
+    STATE.donBanLe = res[2].donBanLe || [];
+    STATE.congTrinh = res[3].congTrinh || [];
+    if (canSeeFinance()) {
+      STATE.chiPhiCongTrinh = res[3].chiPhiCongTrinh || [];
+      if (res[4]) STATE.phieuNhap = res[4].phieuNhap || [];
     }
     _LOADED_TABS.THU_CHI = true;
 
@@ -3100,22 +3105,167 @@ function renderQuyThuChiView_() {
 
 function renderCongNoPhaiThuView_() {
   const box = document.getElementById('tc-sub-content');
-  if (STATE.user.vaiTro === 'KINH_DOANH') {
-    const items = [];
-    STATE.donBanLe.forEach((d) => { if (d.TrangThai === 'DA_CHOT' && Number(d.ConNo) > 0) items.push({ ma: d.MaDon, ten: d.TenKH, sdt: d.SDT, no: d.ConNo, loai: 'Bán lẻ' }); });
-    STATE.congTrinh.forEach((c) => { if (c.TrangThaiTienDo !== 'HUY' && Number(c.ConPhaiThu) > 0) items.push({ ma: c.MaCT, ten: c.TenKH, sdt: c.SDT, no: c.ConPhaiThu, loai: 'Công trình' }); });
-    box.innerHTML = `<div class="bg-white rounded-2xl border overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="px-3 py-2">Mã / Loại</th><th class="px-3 py-2">Khách hàng</th><th class="px-3 py-2 text-right">Còn nợ</th></tr></thead><tbody class="divide-y">${items.length ? items.map((x) => `<tr><td class="px-3 py-2"><strong>${escHtml(x.ma)}</strong> (${x.loai})</td><td class="px-3 py-2">${escHtml(x.ten)} · ${escHtml(x.sdt)}</td><td class="px-3 py-2 text-right font-bold text-red-600">${fmtMoney(x.no)}</td></tr>`).join('') : `<tr><td colspan="3" class="py-6 text-center text-slate-400">Không có công nợ tồn.</td></tr>`}</tbody></table></div>`;
-    return;
-  }
+  const items = [];
+  (STATE.congTrinh || []).forEach((c) => {
+    if (c.TrangThaiTienDo !== 'HUY' && Number(c.ConPhaiThu) > 0) {
+      items.push({
+        ma: c.MaCT,
+        tenCT: c.TenCongTrinh || '',
+        maKH: c.MaKH || '',
+        tenKH: getLatestKhName_(c.MaKH, c.TenKH),
+        sdt: c.SDT || '',
+        no: Number(c.ConPhaiThu),
+        loai: 'Công trình',
+        nhomGD: 'CONG_TRINH',
+        trangThai: (typeof TIEN_DO_LABELS !== 'undefined' && TIEN_DO_LABELS[c.TrangThaiTienDo]) ? TIEN_DO_LABELS[c.TrangThaiTienDo] : (c.TrangThaiTienDo || '')
+      });
+    }
+  });
+  (STATE.donBanLe || []).forEach((d) => {
+    if (d.TrangThai === 'DA_CHOT' && Number(d.ConNo) > 0) {
+      items.push({
+        ma: d.MaDon,
+        tenCT: 'Đơn bán lẻ',
+        maKH: d.MaKH || '',
+        tenKH: getLatestKhName_(d.MaKH, d.TenKH),
+        sdt: d.SDT || '',
+        no: Number(d.ConNo),
+        loai: 'Bán lẻ',
+        nhomGD: 'BAN_LE',
+        trangThai: 'Đã chốt'
+      });
+    }
+  });
 
-  const list = STATE.khachHang.filter((k) => Number(k.CongNoPhaiThu || 0) > 0);
-  box.innerHTML = `<div class="bg-white rounded-2xl border overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="px-3 py-2">Khách hàng</th><th class="px-3 py-2">SĐT / Nhóm</th><th class="px-3 py-2 text-right">Phải thu</th><th class="px-3 py-2 text-right">Thu nợ</th></tr></thead><tbody class="divide-y">${list.length ? list.map((k) => `<tr><td class="px-3 py-2 font-bold">${escHtml(k.TenKH)}<div class="text-[10px] font-normal text-slate-400">${escHtml(k.MaKH)}</div></td><td class="px-3 py-2">${escHtml(k.SDT)} [${escHtml(k.NhomGia)}]</td><td class="px-3 py-2 text-right font-bold text-orange-600">${fmtMoney(k.CongNoPhaiThu)}</td><td class="px-3 py-2 text-right"><button onclick="openThuChiModal('THU','${escHtml(k.MaKH)}','${escHtml(k.TenKH)}',${Number(k.CongNoPhaiThu)})" class="px-2 py-1 rounded bg-emerald-50 text-emerald-700 font-semibold text-[11px]">Thu tiền</button></td></tr>`).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">Không có khách hàng nợ.</td></tr>`}</tbody></table></div>`;
+  const isKD = STATE.user.vaiTro === 'KINH_DOANH';
+  const khList = !isKD ? (STATE.khachHang || []).filter((k) => Number(k.CongNoPhaiThu || 0) > 0) : [];
+
+  box.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-white rounded-2xl border overflow-x-auto">
+        <div class="px-3 py-2 bg-slate-50 border-b font-bold text-xs text-slate-800">Chi tiết Công trình &amp; Đơn hàng còn phải thu (${items.length})</div>
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-50 border-b text-slate-600">
+            <tr>
+              <th class="px-3 py-2">Mã / Tiến độ</th>
+              <th class="px-3 py-2">Khách hàng / Công trình</th>
+              <th class="px-3 py-2 text-right">Còn phải thu</th>
+              <th class="px-3 py-2 text-right">Thu tiền</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            ${items.length ? items.map((x) => `
+              <tr>
+                <td class="px-3 py-2 whitespace-nowrap">
+                  <strong>${escHtml(x.ma)}</strong>
+                  <div class="text-[10px] text-sky-700 font-semibold">${escHtml(x.trangThai)}</div>
+                </td>
+                <td class="px-3 py-2">
+                  <div class="font-semibold text-slate-800">${escHtml(x.tenKH)} ${x.sdt ? '· ' + escHtml(x.sdt) : ''}</div>
+                  <div class="text-[10px] text-slate-500">${escHtml(x.tenCT)}</div>
+                </td>
+                <td class="px-3 py-2 text-right font-bold text-red-600 whitespace-nowrap">${fmtMoney(x.no)}</td>
+                <td class="px-3 py-2 text-right whitespace-nowrap">
+                  <button onclick="openThuChiModal('THU','${escHtml(x.maKH)}','${escHtml(x.tenKH)}',${x.no},'${escHtml(x.ma)}','${x.nhomGD}')" class="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-[11px]">Thu tiền</button>
+                </td>
+              </tr>`).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">Không có công trình hay đơn hàng nào còn nợ.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+
+      ${!isKD && khList.length ? `
+      <div class="bg-white rounded-2xl border overflow-x-auto">
+        <div class="px-3 py-2 bg-slate-50 border-b font-bold text-xs text-slate-700">Tổng hợp công nợ theo Khách hàng (${khList.length})</div>
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-50 border-b text-slate-600"><tr><th class="px-3 py-2">Khách hàng</th><th class="px-3 py-2">SĐT / Nhóm</th><th class="px-3 py-2 text-right">Tổng phải thu</th><th class="px-3 py-2 text-right">Thu nợ</th></tr></thead>
+          <tbody class="divide-y">${khList.map((k) => `<tr><td class="px-3 py-2 font-bold">${escHtml(k.TenKH)}<div class="text-[10px] font-normal text-slate-400">${escHtml(k.MaKH)}</div></td><td class="px-3 py-2">${escHtml(k.SDT)} [${escHtml(k.NhomGia)}]</td><td class="px-3 py-2 text-right font-bold text-orange-600 whitespace-nowrap">${fmtMoney(k.CongNoPhaiThu)}</td><td class="px-3 py-2 text-right whitespace-nowrap"><button onclick="openThuChiModal('THU','${escHtml(k.MaKH)}','${escHtml(k.TenKH)}',${Number(k.CongNoPhaiThu)})" class="px-2 py-1 rounded bg-emerald-50 text-emerald-700 font-semibold text-[11px]">Thu tiền</button></td></tr>`).join('')}</tbody>
+        </table>
+      </div>` : ''}
+    </div>`;
 }
 
 function renderCongNoPhaiTraView_() {
   const box = document.getElementById('tc-sub-content');
-  const list = STATE.doiTac.filter((d) => Number(d.CongNoPhaiTra || 0) > 0);
-  box.innerHTML = `<div class="bg-white rounded-2xl border overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="px-3 py-2">Đối tác</th><th class="px-3 py-2">Loại / SĐT</th><th class="px-3 py-2 text-right">Phải trả</th><th class="px-3 py-2 text-right">Trả nợ</th></tr></thead><tbody class="divide-y">${list.length ? list.map((d) => `<tr><td class="px-3 py-2 font-bold">${escHtml(d.TenDT)}<div class="text-[10px] font-normal text-slate-400">${escHtml(d.MaDT)}</div></td><td class="px-3 py-2">${escHtml(d.LoaiDT)} · ${escHtml(d.SDT)}</td><td class="px-3 py-2 text-right font-bold text-rose-600">${fmtMoney(d.CongNoPhaiTra)}</td><td class="px-3 py-2 text-right"><button onclick="openThuChiModal('CHI','${escHtml(d.MaDT)}','${escHtml(d.TenDT)}',${Number(d.CongNoPhaiTra)})" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-semibold text-[11px]">Trả tiền</button></td></tr>`).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">Không có nợ phải trả.</td></tr>`}</tbody></table></div>`;
+  const payableItems = [];
+
+  (STATE.chiPhiCongTrinh || []).forEach((cp) => {
+    const no = Number(cp.ConNo || 0);
+    if (no > 0) {
+      payableItems.push({
+        ref: cp.MaCPCT,
+        ngay: String(cp.NgayChi || '').substring(0, 10),
+        loai: 'CP Công trình (' + (cp.MaCT || '') + ')',
+        nhomGD: 'TRA_THO',
+        maDT: cp.MaDoiTac || '',
+        tenDT: cp.TenDoiTac || 'Thợ / CP nội bộ',
+        noiDung: (cp.TenLoaiCP ? cp.TenLoaiCP + ': ' : '') + (cp.NoiDung || ''),
+        tong: Number(cp.TongTien || 0),
+        no: no
+      });
+    }
+  });
+
+  (STATE.phieuNhap || []).forEach((pn) => {
+    const no = Number(pn.ConNo || 0);
+    if (no > 0) {
+      payableItems.push({
+        ref: pn.MaPN,
+        ngay: String(pn.NgayNhap || '').substring(0, 10),
+        loai: 'Phiếu nhập kho',
+        nhomGD: 'TRA_NCC',
+        maDT: pn.MaNCC || '',
+        tenDT: pn.TenNCC || 'NCC',
+        noiDung: pn.SoHoaDonNCC ? ('HĐ: ' + pn.SoHoaDonNCC) : 'Nhập hàng kho',
+        tong: Number(pn.TongThanhToan || 0),
+        no: no
+      });
+    }
+  });
+
+  const dtList = (STATE.doiTac || []).filter((d) => Number(d.CongNoPhaiTra || 0) > 0);
+
+  box.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-white rounded-2xl border overflow-x-auto">
+        <div class="px-3 py-2 bg-slate-50 border-b font-bold text-xs text-slate-800">Chi tiết Nhân công / Chi phí CT &amp; Nhập kho chưa trả (${payableItems.length})</div>
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-50 border-b text-slate-600">
+            <tr>
+              <th class="px-3 py-2">Mã / Nguồn</th>
+              <th class="px-3 py-2">Nội dung / Đối tượng</th>
+              <th class="px-3 py-2 text-right">Còn phải trả</th>
+              <th class="px-3 py-2 text-right">Chi trả</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            ${payableItems.length ? payableItems.slice().reverse().map((x) => `
+              <tr>
+                <td class="px-3 py-2 whitespace-nowrap">
+                  <strong>${escHtml(x.ref)}</strong>
+                  <div class="text-[10px] text-slate-500">${escHtml(x.loai)}</div>
+                </td>
+                <td class="px-3 py-2">
+                  <div class="font-semibold text-slate-800">${escHtml(x.noiDung)}</div>
+                  <div class="text-[10px] text-slate-500">${escHtml(x.tenDT)} · ${escHtml(x.ngay)}</div>
+                </td>
+                <td class="px-3 py-2 text-right font-bold text-rose-600 whitespace-nowrap">${fmtMoney(x.no)}</td>
+                <td class="px-3 py-2 text-right whitespace-nowrap">
+                  <button onclick="openThuChiModal('CHI','${escHtml(x.maDT)}','${escHtml(x.tenDT)}',${x.no},'${escHtml(x.ref)}','${x.nhomGD}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-[11px]">Trả tiền</button>
+                </td>
+              </tr>`).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">Không có khoản chi phí hay phiếu nhập nào còn nợ.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+
+      ${dtList.length ? `
+      <div class="bg-white rounded-2xl border overflow-x-auto">
+        <div class="px-3 py-2 bg-slate-50 border-b font-bold text-xs text-slate-700">Tổng hợp công nợ theo Đối tác (${dtList.length})</div>
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-50 border-b text-slate-600"><tr><th class="px-3 py-2">Đối tác</th><th class="px-3 py-2">Loại / SĐT</th><th class="px-3 py-2 text-right">Phải trả</th><th class="px-3 py-2 text-right">Trả nợ</th></tr></thead>
+          <tbody class="divide-y">${dtList.map((d) => `<tr><td class="px-3 py-2 font-bold">${escHtml(d.TenDT)}<div class="text-[10px] font-normal text-slate-400">${escHtml(d.MaDT)}</div></td><td class="px-3 py-2">${escHtml(d.LoaiDT)} · ${escHtml(d.SDT)}</td><td class="px-3 py-2 text-right font-bold text-rose-600 whitespace-nowrap">${fmtMoney(d.CongNoPhaiTra)}</td><td class="px-3 py-2 text-right whitespace-nowrap"><button onclick="openThuChiModal('CHI','${escHtml(d.MaDT)}','${escHtml(d.TenDT)}',${Number(d.CongNoPhaiTra)})" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-semibold text-[11px]">Trả tiền</button></td></tr>`).join('')}</tbody>
+        </table>
+      </div>` : ''}
+    </div>`;
 }
 
 function openThuChiModal(defaultLoai = 'THU', maDT = '', tenDT = '', defaultMoney = 0, defaultRef = '', defaultNhom = 'CONG_TRINH', editMaTC = '') {
@@ -3284,8 +3434,16 @@ function refreshTcRefOptions_(preselectRef = '', editMaTC = '') {
       };
     });
   } else if (nhom === 'TRA_THO') {
-    const thoList = (STATE.doiTac || []).filter((d) => d.LoaiDT === 'THO_PHU');
-    opts = thoList.map((t) => ({
+    const cpNoList = (STATE.chiPhiCongTrinh || []).filter((cp) => Number(cp.ConNo || 0) > 0).map((cp) => ({
+      ref: cp.MaCPCT,
+      maDT: cp.MaDoiTac || '',
+      tenDT: cp.TenDoiTac || 'Thợ / CP CT',
+      money: Number(cp.ConNo || 0),
+      pending: 0,
+      note: `Chi trả ${cp.MaCPCT} CT ${cp.MaCT}`,
+      label: `${cp.MaCPCT} (CT ${cp.MaCT}) · ${cp.NoiDung} — Nợ: ${fmtMoney(cp.ConNo)}`
+    }));
+    const thoList = (STATE.doiTac || []).filter((d) => d.LoaiDT === 'THO_PHU').map((t) => ({
       ref: '',
       maDT: t.MaDT,
       tenDT: t.TenDT,
@@ -3294,6 +3452,7 @@ function refreshTcRefOptions_(preselectRef = '', editMaTC = '') {
       note: `Thanh toán công thợ ${t.TenDT}`,
       label: `${t.MaDT} · ${t.TenDT}${Number(t.CongNoPhaiTra || 0) > 0 ? ' — Nợ: ' + fmtMoney(t.CongNoPhaiTra) : ''}`
     }));
+    opts = cpNoList.concat(thoList);
   }
 
   if (nhom === 'KHAC') {
