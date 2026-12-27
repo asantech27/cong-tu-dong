@@ -3788,6 +3788,9 @@ function renderTabBaoCao(subTab = BC_SUBTAB) {
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-base font-bold text-slate-900">Báo cáo &amp; Hệ thống</h2>
+        <button type="button" onclick="handleLogout()" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold flex items-center gap-1.5">
+          <i data-lucide="log-out" class="w-4 h-4"></i> Đăng xuất
+        </button>
       </div>
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
         <button onclick="renderTabBaoCao('BAO_CAO')" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${BC_SUBTAB === 'BAO_CAO' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">5 Mẫu báo cáo</button>
@@ -3804,6 +3807,7 @@ function renderTabBaoCao(subTab = BC_SUBTAB) {
   else if (BC_SUBTAB === 'CAU_HINH' && isAdmin) renderSysCauHinh_();
   else if (BC_SUBTAB === 'CONG_CU' && isAdmin) renderSysTools_();
   else renderBaoCao5Mau_(mr.from, mr.to);
+  if (window.lucide) lucide.createIcons();
 }
 
 // ============================================================================
