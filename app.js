@@ -411,6 +411,11 @@ function buildVietQrUrl(amount, addInfo) {
   return `https://img.vietqr.io/image/${encodeURIComponent(bank)}-${encodeURIComponent(acc)}-compact2.png?amount=${Math.round(amount || 0)}&addInfo=${encodeURIComponent(cleanInfo)}&accountName=${encodeURIComponent(name)}`;
 }
 
+function buildMapsUrl_(address) {
+  const q = String(address || '').trim();
+  return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : '#';
+}
+
 // ============================================================================
 // 5. UI HELPERS: LOADER, TOAST, MODAL, QR SCANNER & BILL PNG/ZALO
 // ============================================================================
@@ -2591,7 +2596,13 @@ function renderCongTrinhModalContent_() {
           <select ${!canEditQuote ? 'disabled' : ''} onchange="onPickCtCustomer_(this.value)" class="w-full px-2 py-1.5 rounded-lg border border-slate-300">${khOpts}</select>
         </div>
         <div><label class="block text-[11px] font-semibold mb-1">Ngày hẹn lắp</label><input type="date" value="${escHtml(CT_FORM.ngayHenLap)}" ${!canEditQuote ? 'disabled' : ''} onchange="CT_FORM.ngayHenLap=this.value" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" /></div>
-        <div class="sm:col-span-2"><label class="block text-[11px] font-semibold mb-1">Địa chỉ lắp đặt</label><input value="${escHtml(CT_FORM.diaChi)}" ${!canEditQuote ? 'disabled' : ''} oninput="CT_FORM.diaChi=this.value" placeholder="Ví dụ: 45 Đường số 3, Thảo Điền, Thủ Đức" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" /></div>
+        <div class="sm:col-span-2">
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-[11px] font-semibold">Địa chỉ lắp đặt</label>
+            ${CT_FORM.diaChi ? `<a href="${buildMapsUrl_(CT_FORM.diaChi)}" target="_blank" class="text-[11px] text-sky-600 font-bold hover:underline">📍 Chỉ đường Google Maps</a>` : ''}
+          </div>
+          <input value="${escHtml(CT_FORM.diaChi)}" ${!canEditQuote ? 'disabled' : ''} oninput="CT_FORM.diaChi=this.value" placeholder="Ví dụ: 45 Đường số 3, Thảo Điền, Thủ Đức" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
+        </div>
         <div><label class="block text-[11px] font-semibold mb-1">Trạng thái tiến độ</label><select id="ct-tiendo" onchange="CT_FORM.tienDo=this.value" class="w-full px-2 py-1.5 rounded-lg border border-slate-300">${Object.keys(TIEN_DO_LABELS).map((k) => `<option value="${k}" ${CT_FORM.tienDo === k ? 'selected' : ''}>${TIEN_DO_LABELS[k]}</option>`).join('')}</select></div>
         <div class="flex items-end"><label class="inline-flex items-center gap-2 font-bold text-sky-800 pb-1.5"><input type="checkbox" ${CT_FORM.layVAT ? 'checked' : ''} ${!canEditQuote ? 'disabled' : ''} onchange="CT_FORM.layVAT=this.checked; renderCtSummary_();" /> Lấy hóa đơn VAT (${CT_FORM.thueSuatVAT}%)</label></div>
       </div>
@@ -3574,7 +3585,10 @@ async function renderTabBaoHanh() {
         <div onclick="switchTab('CONG_TRINH')" class="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-400 cursor-pointer space-y-1">
           <div class="flex justify-between gap-2"><span class="text-xs font-bold text-slate-900 truncate">${escHtml(c.TenCongTrinh)}</span><span class="text-[11px] font-bold text-sky-700 shrink-0">${escHtml(c.NgayHenLap ? String(c.NgayHenLap).substring(0, 10) : 'Chưa hẹn')}</span></div>
           <div class="text-[11px] text-slate-600">${escHtml(c.TenKH)} · ${escHtml(c.SDT)}</div>
-          <div class="text-[11px] text-slate-500 truncate">${escHtml(c.DiaChiLapDat)}</div>
+          <div class="text-[11px] text-slate-500 flex items-center justify-between gap-2">
+            <span class="truncate">${escHtml(c.DiaChiLapDat || 'Chưa có địa chỉ')}</span>
+            ${c.DiaChiLapDat ? `<a href="${buildMapsUrl_(c.DiaChiLapDat)}" target="_blank" onclick="event.stopPropagation()" class="text-sky-600 font-semibold shrink-0 hover:underline">📍 Chỉ đường</a>` : ''}
+          </div>
           <span class="inline-block text-[10px] px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-semibold">${escHtml(c.TrangThaiTienDo)}</span>
         </div>`).join('') : `<div class="col-span-full text-center text-xs text-slate-400 py-4">Không có lịch lắp đặt đang chờ.</div>`;
     }
