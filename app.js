@@ -1585,7 +1585,11 @@ function renderKhachHangListRows_() {
           <div class="text-[11px] text-slate-600 mt-0.5">
             SĐT: <b>${escHtml(k.SDT || '—')}</b>${k.MST ? ` • MST: ${escHtml(k.MST)}` : ''}${no > 0 ? ` • <span class="text-red-600 font-semibold">Nợ: ${fmtMoney(no)}</span>` : ''}
           </div>
-          ${k.DiaChi ? `<div class="text-[11px] text-slate-400 truncate">${escHtml(k.DiaChi)}</div>` : ''}
+          ${k.DiaChi ? `
+            <div class="text-[11px] text-slate-400 flex items-center gap-2">
+              <span class="truncate">${escHtml(k.DiaChi)}</span>
+              <a href="${buildMapsUrl_(k.DiaChi)}" target="_blank" class="text-sky-600 font-semibold shrink-0 hover:underline">📍 Chỉ đường</a>
+            </div>` : ''}
         </div>
         ${canEditKH ? `<button type="button" onclick="openKhachHangFormModal_('${escHtml(k.MaKH)}')" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold text-[11px] shrink-0">Sửa</button>` : ''}
       </div>`;
@@ -2311,7 +2315,17 @@ function renderKhoDoiTacView_() {
   const box = document.getElementById('kho-sub-content');
   box.innerHTML = `
     <div class="mb-2 flex justify-end"><button onclick="openDoiTacModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold">+ Thêm NCC / Thợ phụ</button></div>
-    <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="px-3 py-2">Mã / Tên đối tác</th><th class="px-3 py-2">Loại</th><th class="px-3 py-2">SĐT / STK</th><th class="px-3 py-2 text-right">Nợ phải trả</th></tr></thead><tbody class="divide-y">${STATE.doiTac.length ? STATE.doiTac.map((d) => `<tr onclick="openDoiTacModal('${escHtml(d.MaDT)}')" class="hover:bg-slate-50 cursor-pointer"><td class="px-3 py-2"><strong>${escHtml(d.TenDT)}</strong><div class="text-[10px] text-slate-400">${escHtml(d.MaDT)}</div></td><td class="px-3 py-2"><span class="px-1.5 py-0.5 rounded bg-slate-100 font-semibold text-[10px]">${escHtml(d.LoaiDT)}</span></td><td class="px-3 py-2">${escHtml(d.SDT)}<div class="text-[10px] text-slate-400">${escHtml(d.NganHang)} ${escHtml(d.SoTaiKhoan)}</div></td><td class="px-3 py-2 text-right font-bold text-rose-600">${fmtMoney(d.CongNoPhaiTra)}</td></tr>`).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">Chưa có đối tác.</td></tr>`}</tbody></table></div>`;
+    <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="px-3 py-2">Mã / Tên đối tác</th><th class="px-3 py-2">Loại</th><th class="px-3 py-2">SĐT / STK</th><th class="px-3 py-2 text-right">Nợ phải trả</th></tr></thead><tbody class="divide-y">${STATE.doiTac.length ? STATE.doiTac.map((d) => `
+      <tr onclick="openDoiTacModal('${escHtml(d.MaDT)}')" class="hover:bg-slate-50 cursor-pointer">
+        <td class="px-3 py-2">
+          <strong>${escHtml(d.TenDT)}</strong>
+          <div class="text-[10px] text-slate-400">${escHtml(d.MaDT)}${d.MST ? ` • MST: ${escHtml(d.MST)}` : ''}</div>
+          ${d.DiaChi ? `<div class="text-[10px] text-slate-500 flex items-center gap-1.5 mt-0.5"><span class="truncate max-w-[180px]">${escHtml(d.DiaChi)}</span><a href="${buildMapsUrl_(d.DiaChi)}" target="_blank" onclick="event.stopPropagation()" class="text-sky-600 font-semibold shrink-0 hover:underline">📍 Chỉ đường</a></div>` : ''}
+        </td>
+        <td class="px-3 py-2"><span class="px-1.5 py-0.5 rounded bg-slate-100 font-semibold text-[10px]">${escHtml(d.LoaiDT)}</span></td>
+        <td class="px-3 py-2">${escHtml(d.SDT)}<div class="text-[10px] text-slate-400">${escHtml(d.NganHang)} ${escHtml(d.SoTaiKhoan)}</div></td>
+        <td class="px-3 py-2 text-right font-bold text-rose-600 whitespace-nowrap">${fmtMoney(d.CongNoPhaiTra)}</td>
+      </tr>`).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">Chưa có đối tác.</td></tr>`}</tbody></table></div>`;
 }
 
 function openDoiTacModal(maDT = '') {
