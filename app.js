@@ -404,7 +404,11 @@ function buildVietQrUrl(amount, addInfo) {
   const acc = (STATE.cauHinh.SoTaiKhoan || '').trim();
   const name = (STATE.cauHinh.ChuTaiKhoan || '').trim();
   if (!acc) return '';
-  return `https://img.vietqr.io/image/${encodeURIComponent(bank)}-${encodeURIComponent(acc)}-compact2.png?amount=${Math.round(amount || 0)}&addInfo=${encodeURIComponent(addInfo || '')}&accountName=${encodeURIComponent(name)}`;
+  const cleanInfo = String(addInfo || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .replace(/\s+/g, ' ').trim().substring(0, 42);
+  return `https://img.vietqr.io/image/${encodeURIComponent(bank)}-${encodeURIComponent(acc)}-compact2.png?amount=${Math.round(amount || 0)}&addInfo=${encodeURIComponent(cleanInfo)}&accountName=${encodeURIComponent(name)}`;
 }
 
 // ============================================================================
@@ -2634,7 +2638,15 @@ function renderCongTrinhModalContent_() {
       </div>` : ''}
     </div>`;
 
+  const canDeleteCT = !!CT_FORM.maCT && ctObj &&
+    Number(ctObj.DaThu || 0) === 0 &&
+    !STATE.phieuXuat.some((p) => p.MaCT === CT_FORM.maCT) &&
+    cps.length === 0 &&
+    (!CT_FORM.khoaSua || isAdmin) &&
+    ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH'].includes(role);
+
   const footer = `
+    ${canDeleteCT ? `<button type="button" onclick="deleteCongTrinh_('${escHtml(CT_FORM.maCT)}')" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs font-semibold mr-auto">Xóa CT</button>` : ''}
     <button onclick="closeModal()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-xs font-semibold">Đóng</button>
     ${role === 'KY_THUAT' && CT_FORM.maCT
       ? `<button onclick="submitCtKyThuat_()" class="px-4 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold">Lưu ảnh &amp; tiến độ</button>`
@@ -2642,6 +2654,21 @@ function renderCongTrinhModalContent_() {
   `;
   openModal(CT_FORM.maCT ? `Công trình: ${CT_FORM.maCT}` : 'Tạo công trình lắp đặt mới', body, footer, true);
   renderCtQuoteList_();
+}
+
+async function deleteCongTrinh_(maCT) {
+  if (!confirm(`Xác nhận xóa vĩnh viễn công trình ${maCT}?\n(Chỉ xóa được khi chưa xuất kho, chưa thu tiền và chưa phát sinh chi phí).`)) return;
+  showLoader('Đang xóa công trình...');
+  try {
+    await apiCall('deleteCongTrinh', { MaCT: maCT }, { isWrite: true });
+    toast(`Đã xóa công trình ${maCT}`, 'success');
+    closeModal();
+    renderTabCongTrinh();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
 }
 
 function onPickCtCustomer_(maKH) {
