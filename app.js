@@ -787,7 +787,57 @@ const BL_STATE = {
 
 async function renderTabBanLe() {
   const container = document.getElementById('main-content');
-  container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải dữ liệu Bán lẻ...</div>`;
+  const hasCache = !!_LOADED_TABS.BAN_LE;
+
+  const drawBanLeUI = (syncing) => {
+    const canDoiTra = ['GIAM_DOC', 'KE_TOAN', 'THU_KHO'].includes(STATE.user.vaiTro);
+    container.innerHTML = `
+      <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-900">Bán lẻ thiết bị</h2>
+            <span id="bl-sync-badge" class="text-[11px] text-sky-600 ${syncing ? '' : 'hidden'}">⟳ Đang đồng bộ...</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="openKhachHangListModal_()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300 text-xs font-semibold flex items-center gap-1"><i data-lucide="users" class="w-4 h-4"></i> Khách hàng</button>
+            ${canDoiTra ? `<button onclick="openDoiTraModal()" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs font-semibold flex items-center gap-1"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Đổi trả</button>` : ''}
+            <button onclick="openBanLeFormModal()" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold flex items-center gap-1 shadow-sm">
+              <i data-lucide="plus" class="w-4 h-4"></i> Tạo đơn bán lẻ
+            </button>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          <div class="p-3 border-b border-slate-100 flex items-center gap-2">
+            <input type="text" id="bl-search" oninput="filterBanLeTable_()" placeholder="Tìm mã đơn, tên khách, SĐT..."
+              class="w-full sm:max-w-xs px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                <tr>
+                  <th class="px-2 sm:px-3 py-2 whitespace-nowrap">Mã đơn / Ngày</th>
+                  <th class="px-2 sm:px-3 py-2 whitespace-nowrap">Khách hàng</th>
+                  <th class="px-2 sm:px-3 py-2 text-right whitespace-nowrap">Tổng tiền</th>
+                  <th class="px-2 sm:px-3 py-2 text-right whitespace-nowrap">Đã TT / Nợ</th>
+                  <th class="px-2 sm:px-3 py-2 text-center whitespace-nowrap">Trạng thái</th>
+                  <th class="px-2 sm:px-3 py-2 text-right whitespace-nowrap">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="bl-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+    filterBanLeTable_();
+    if (window.lucide) lucide.createIcons();
+  };
+
+  if (hasCache) {
+    drawBanLeUI(true);
+  } else {
+    container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải dữ liệu Bán lẻ...</div>`;
+  }
+
   try {
     const [dm, bl] = await Promise.all([
       apiCall('getDanhMucKho', {}),
@@ -798,47 +848,22 @@ async function renderTabBanLe() {
     STATE.donBanLe = bl.donBanLe || [];
     STATE.chiTietBanLe = bl.chiTietBanLe || [];
     STATE.doiTra = bl.doiTra || [];
+    _LOADED_TABS.BAN_LE = true;
 
-    const canDoiTra = ['GIAM_DOC', 'KE_TOAN', 'THU_KHO'].includes(STATE.user.vaiTro);
-    container.innerHTML = `
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold text-slate-900">Bán lẻ thiết bị</h2>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button onclick="openKhachHangListModal_()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300 text-xs font-semibold flex items-center gap-1"><i data-lucide="users" class="w-4 h-4"></i> Khách hàng</button>
-            ${canDoiTra ? `<button onclick="openDoiTraModal()" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs font-semibold flex items-center gap-1"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Đổi trả</button>` : ''}
-            <button onclick="openBanLeFormModal()" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold flex items-center gap-1 shadow-sm">
-              <i data-lucide="plus" class="w-4 h-4"></i> Tạo đơn bán lẻ
-            </button>
-          </div>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div class="p-3 border-b border-slate-100 flex items-center gap-2">
-            <input type="text" id="bl-search" oninput="filterBanLeTable_()" placeholder="Tìm mã đơn, tên khách, SĐT..."
-              class="w-full sm:max-w-xs px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs text-left">
-              <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                <tr>
-                  <th class="px-3 py-2.5">Mã đơn / Ngày</th>
-                  <th class="px-3 py-2.5">Khách hàng</th>
-                  <th class="px-3 py-2.5 text-right">Tổng tiền</th>
-                  <th class="px-3 py-2.5 text-right">Đã TT / Nợ</th>
-                  <th class="px-3 py-2.5 text-center">Trạng thái</th>
-                  <th class="px-3 py-2.5 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody id="bl-table-body" class="divide-y divide-slate-100"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>`;
-    filterBanLeTable_();
-    if (window.lucide) lucide.createIcons();
+    if (STATE.activeTab === 'BAN_LE') {
+      if (hasCache && document.getElementById('bl-table-body')) {
+        filterBanLeTable_();
+        document.getElementById('bl-sync-badge')?.classList.add('hidden');
+      } else {
+        drawBanLeUI(false);
+      }
+    }
   } catch (err) {
-    container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    if (!hasCache) {
+      container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    } else {
+      document.getElementById('bl-sync-badge')?.classList.add('hidden');
+    }
   }
 }
 
@@ -1694,10 +1719,51 @@ const PN_STATE = {
   anhThumb: ''
 };
 
+const _LOADED_TABS = {};
+
 async function renderTabKho(subTab = KHO_SUBTAB) {
   KHO_SUBTAB = subTab;
   const container = document.getElementById('main-content');
-  container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải dữ liệu Kho...</div>`;
+  const hasCache = !!_LOADED_TABS.KHO;
+
+  const drawKhoUI = (syncing) => {
+    const tabs = [
+      { id: 'TON_KHO', label: 'Tồn kho & Giá' },
+      { id: 'NHAP_KHO', label: 'Lịch sử Nhập' },
+      { id: 'KIEM_KE', label: 'Kiểm kê' },
+      { id: 'DOI_TAC', label: 'NCC / Thợ phụ' }
+    ];
+    container.innerHTML = `
+      <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-900">Kho &amp; Nhập / Kiểm</h2>
+            <span id="kho-sync-badge" class="text-[11px] text-sky-600 ${syncing ? '' : 'hidden'}">⟳ Đang đồng bộ...</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="openVatTuModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">+ Thêm VT</button>
+            <button onclick="openPhieuNhapModal()" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">+ Nhập kho</button>
+            <button onclick="openKiemKeModal()" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">Kiểm kê</button>
+          </div>
+        </div>
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+          ${tabs.map((t) => `<button onclick="renderTabKho('${t.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${KHO_SUBTAB === t.id ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">${t.label}</button>`).join('')}
+        </div>
+        <div id="kho-sub-content"></div>
+      </div>`;
+    if (KHO_SUBTAB === 'TON_KHO') renderKhoTonView_();
+    else if (KHO_SUBTAB === 'NHAP_KHO') renderKhoNhapView_();
+    else if (KHO_SUBTAB === 'KIEM_KE') renderKhoKiemView_();
+    else if (KHO_SUBTAB === 'DOI_TAC') renderKhoDoiTacView_();
+    if (window.lucide) lucide.createIcons();
+  };
+
+  if (hasCache) {
+    drawKhoUI(true);
+  } else {
+    container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải dữ liệu Kho...</div>`;
+  }
+
   try {
     const [dm, kho] = await Promise.all([
       apiCall('getDanhMucKho', {}),
@@ -1709,39 +1775,25 @@ async function renderTabKho(subTab = KHO_SUBTAB) {
     STATE.chiTietNhap = kho.chiTietNhap || [];
     STATE.kiemKe = kho.kiemKe || [];
     STATE.serials = kho.serials || [];
+    _LOADED_TABS.KHO = true;
 
-    const tabs = [
-      { id: 'TON_KHO', label: 'Tồn kho & Giá' },
-      { id: 'NHAP_KHO', label: 'Lịch sử Nhập' },
-      { id: 'KIEM_KE', label: 'Kiểm kê' },
-      { id: 'DOI_TAC', label: 'NCC / Thợ phụ' }
-    ];
-
-    container.innerHTML = `
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold text-slate-900">Kho &amp; Nhập / Kiểm</h2>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button onclick="openVatTuModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">+ Thêm VT</button>
-            <button onclick="openPhieuNhapModal()" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">+ Nhập kho</button>
-            <button onclick="openKiemKeModal()" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">Kiểm kê</button>
-          </div>
-        </div>
-
-        <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
-          ${tabs.map((t) => `<button onclick="renderTabKho('${t.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${KHO_SUBTAB === t.id ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">${t.label}</button>`).join('')}
-        </div>
-
-        <div id="kho-sub-content"></div>
-      </div>`;
-
-    if (KHO_SUBTAB === 'TON_KHO') renderKhoTonView_();
-    else if (KHO_SUBTAB === 'NHAP_KHO') renderKhoNhapView_();
-    else if (KHO_SUBTAB === 'KIEM_KE') renderKhoKiemView_();
-    else if (KHO_SUBTAB === 'DOI_TAC') renderKhoDoiTacView_();
-    if (window.lucide) lucide.createIcons();
+    if (STATE.activeTab === 'KHO') {
+      if (hasCache && document.getElementById('kho-sub-content')) {
+        if (KHO_SUBTAB === 'TON_KHO') renderKhoTonView_();
+        else if (KHO_SUBTAB === 'NHAP_KHO') renderKhoNhapView_();
+        else if (KHO_SUBTAB === 'KIEM_KE') renderKhoKiemView_();
+        else if (KHO_SUBTAB === 'DOI_TAC') renderKhoDoiTacView_();
+        document.getElementById('kho-sync-badge')?.classList.add('hidden');
+      } else {
+        drawKhoUI(false);
+      }
+    }
   } catch (err) {
-    container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    if (!hasCache) {
+      container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    } else {
+      document.getElementById('kho-sync-badge')?.classList.add('hidden');
+    }
   }
 }
 
