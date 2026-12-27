@@ -608,17 +608,21 @@ function switchTab(tabId) {
 // 7. TAB TONG QUAN (MOI THE KPI BAM VAO XEM CHI TIET)
 // ============================================================================
 
-async function renderTabTongQuan() {
+async function renderTabTongQuan(forceSync = false) {
   const container = document.getElementById('main-content');
-  container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải tổng quan...</div>`;
-  try {
-    const data = await apiCall('getDashboardSummary', {});
+  const cachedData = _LOADED_TABS.TONG_QUAN_DATA;
+
+  const drawTongQuanUI = (data, syncing) => {
+    const syncBadge = `<span id="tq-sync-badge" class="text-[11px] text-sky-600 ${syncing ? '' : 'hidden'}">⟳ Đang đồng bộ...</span>`;
     if (canSeeFinance()) {
       container.innerHTML = `
         <div class="space-y-4">
-          <div class="flex items-center justify-between">
-            <h2 class="text-base font-bold text-slate-900">Tổng quan tháng ${escHtml(data.thang)}</h2>
-            <button onclick="renderTabTongQuan()" class="text-xs text-sky-600 font-semibold flex items-center gap-1 hover:underline">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold text-slate-900">Tổng quan tháng ${escHtml(data.thang)}</h2>
+              ${syncBadge}
+            </div>
+            <button onclick="renderTabTongQuan(true)" class="text-xs text-sky-600 font-semibold flex items-center gap-1 hover:underline">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Làm mới
             </button>
           </div>
@@ -639,6 +643,7 @@ async function renderTabTongQuan() {
       const projects = data.myProjects || [];
       container.innerHTML = `
         <div class="space-y-4">
+          <div class="flex items-center justify-end">${syncBadge}</div>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
             ${kpiCard_('Công nợ đơn/CT của tôi', fmtMoney(data.myDebt), 'wallet', 'orange', "switchTab('THU_CHI')")}
             ${kpiCard_('Công trình của tôi', projects.length + ' CT', 'hard-hat', 'sky', "switchTab('CONG_TRINH')")}
@@ -689,6 +694,7 @@ async function renderTabTongQuan() {
       const lich = data.lichLap || [];
       container.innerHTML = `
         <div class="space-y-4">
+          <div class="flex items-center justify-end">${syncBadge}</div>
           <div class="grid grid-cols-2 gap-3">
             ${kpiCard_('Lịch lắp đặt đang chạy', lich.length + ' CT', 'calendar-clock', 'sky', "switchTab('BAO_HANH')")}
             ${kpiCard_('Phiếu bảo hành đang mở', data.baoHanhDangMo + ' phiếu', 'wrench', 'amber', "switchTab('BAO_HANH')")}
@@ -713,8 +719,27 @@ async function renderTabTongQuan() {
         </div>`;
     }
     if (window.lucide) lucide.createIcons();
+  };
+
+  if (cachedData) {
+    drawTongQuanUI(cachedData, true);
+  } else {
+    container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải tổng quan...</div>`;
+  }
+
+  try {
+    const data = await apiCall('getDashboardSummary', {});
+    _LOADED_TABS.TONG_QUAN_DATA = data;
+    if (STATE.activeTab === 'TONG_QUAN') {
+      drawTongQuanUI(data, false);
+    }
   } catch (err) {
-    container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi tải tổng quan: ${escHtml(err.message)}</div>`;
+    if (!cachedData) {
+      container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi tải tổng quan: ${escHtml(err.message)}</div>`;
+    } else {
+      document.getElementById('tq-sync-badge')?.classList.add('hidden');
+      if (forceSync) toast(err.message, 'error');
+    }
   }
 }
 
@@ -2387,7 +2412,40 @@ const TIEN_DO_LABELS = {
 async function renderTabCongTrinh(subTab = CT_SUBTAB) {
   CT_SUBTAB = subTab;
   const container = document.getElementById('main-content');
-  container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải Công trình...</div>`;
+  const hasCache = !!_LOADED_TABS.CONG_TRINH;
+
+  const drawCongTrinhUI = (syncing) => {
+    const canCreate = ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH'].includes(STATE.user.vaiTro);
+    container.innerHTML = `
+      <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-900">Công trình lắp đặt</h2>
+            <span id="ct-sync-badge" class="text-[11px] text-sky-600 ${syncing ? '' : 'hidden'}">⟳ Đang đồng bộ...</span>
+          </div>
+          <div class="flex gap-1.5">
+            ${canSeeFinance() ? `<button onclick="openChiPhiChungModal()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs font-semibold">+ Chi phí chung</button>` : ''}
+            ${canCreate ? `<button onclick="openCongTrinhModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">+ Tạo công trình</button>` : ''}
+          </div>
+        </div>
+        ${canSeeFinance() ? `
+        <div class="flex gap-1.5">
+          <button onclick="renderTabCongTrinh('DANH_SACH')" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${CT_SUBTAB === 'DANH_SACH' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'}">Danh sách công trình</button>
+          <button onclick="renderTabCongTrinh('CP_CHUNG')" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${CT_SUBTAB === 'CP_CHUNG' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'}">Chi phí chung &amp; Phân bổ</button>
+        </div>` : ''}
+        <div id="ct-sub-content"></div>
+      </div>`;
+    if (CT_SUBTAB === 'CP_CHUNG' && canSeeFinance()) renderChiPhiChungView_();
+    else renderCongTrinhListView_();
+    if (window.lucide) lucide.createIcons();
+  };
+
+  if (hasCache) {
+    drawCongTrinhUI(true);
+  } else {
+    container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải Công trình...</div>`;
+  }
+
   try {
     const [dm, ct] = await Promise.all([
       apiCall('getDanhMucKho', {}),
@@ -2402,32 +2460,27 @@ async function renderTabCongTrinh(subTab = CT_SUBTAB) {
     STATE.chiTietXuat = ct.chiTietXuat || [];
     STATE.chiPhiCongTrinh = ct.chiPhiCongTrinh || [];
     STATE.chiPhiChung = ct.chiPhiChung || [];
+    _LOADED_TABS.CONG_TRINH = true;
 
-    const canCreate = ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH'].includes(STATE.user.vaiTro);
-    container.innerHTML = `
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold text-slate-900">Công trình lắp đặt</h2>
-          <div class="flex gap-1.5">
-            ${canSeeFinance() ? `<button onclick="openChiPhiChungModal()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs font-semibold">+ Chi phí chung</button>` : ''}
-            ${canCreate ? `<button onclick="openCongTrinhModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">+ Tạo công trình</button>` : ''}
-          </div>
-        </div>
-
-        ${canSeeFinance() ? `
-        <div class="flex gap-1.5">
-          <button onclick="renderTabCongTrinh('DANH_SACH')" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${CT_SUBTAB === 'DANH_SACH' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'}">Danh sách công trình</button>
-          <button onclick="renderTabCongTrinh('CP_CHUNG')" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${CT_SUBTAB === 'CP_CHUNG' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'}">Chi phí chung &amp; Phân bổ</button>
-        </div>` : ''}
-
-        <div id="ct-sub-content"></div>
-      </div>`;
-
-    if (CT_SUBTAB === 'CP_CHUNG' && canSeeFinance()) renderChiPhiChungView_();
-    else renderCongTrinhListView_();
-    if (window.lucide) lucide.createIcons();
+    if (STATE.activeTab === 'CONG_TRINH') {
+      const subEl = document.getElementById('ct-sub-content');
+      const isTyping = subEl && subEl.contains(document.activeElement) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+      if (hasCache && subEl) {
+        if (!isTyping) {
+          if (CT_SUBTAB === 'CP_CHUNG' && canSeeFinance()) renderChiPhiChungView_();
+          else renderCongTrinhListView_();
+        }
+        document.getElementById('ct-sync-badge')?.classList.add('hidden');
+      } else {
+        drawCongTrinhUI(false);
+      }
+    }
   } catch (err) {
-    container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    if (!hasCache) {
+      container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    } else {
+      document.getElementById('ct-sync-badge')?.classList.add('hidden');
+    }
   }
 }
 
@@ -2911,7 +2964,37 @@ const BH_IMG_STATE = { fileId: '', oldFileId: '' };
 async function renderTabThuChi(subTab = TC_SUBTAB) {
   TC_SUBTAB = subTab;
   const container = document.getElementById('main-content');
-  container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải Thu/Chi &amp; Công nợ...</div>`;
+  const hasCache = !!_LOADED_TABS.THU_CHI;
+
+  const drawThuChiUI = (syncing) => {
+    const pendingCount = STATE.thuChi.filter((t) => t.TrangThai === 'CHO_DUYET').length;
+    container.innerHTML = `
+      <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-900">Thu/Chi &amp; Công nợ</h2>
+            <span id="tc-sync-badge" class="text-[11px] text-sky-600 ${syncing ? '' : 'hidden'}">⟳ Đang đồng bộ...</span>
+          </div>
+          <button onclick="openThuChiModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">+ Lập phiếu ${canSeeFinance() ? 'Thu/Chi' : 'báo Thu'}</button>
+        </div>
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+          <button onclick="renderTabThuChi('QUY')" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${TC_SUBTAB === 'QUY' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Quỹ &amp; Duyệt VietQR <span id="tc-pending-lbl">${pendingCount > 0 ? `(${pendingCount})` : ''}</span></button>
+          <button onclick="renderTabThuChi('PHAI_THU')" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${TC_SUBTAB === 'PHAI_THU' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Công nợ phải thu</button>
+          ${canSeeFinance() ? `<button onclick="renderTabThuChi('PHAI_TRA')" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${TC_SUBTAB === 'PHAI_TRA' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Công nợ phải trả</button>` : ''}
+        </div>
+        <div id="tc-sub-content"></div>
+      </div>`;
+    if (TC_SUBTAB === 'PHAI_THU') renderCongNoPhaiThuView_();
+    else if (TC_SUBTAB === 'PHAI_TRA' && canSeeFinance()) renderCongNoPhaiTraView_();
+    else renderQuyThuChiView_();
+  };
+
+  if (hasCache) {
+    drawThuChiUI(true);
+  } else {
+    container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải Thu/Chi &amp; Công nợ...</div>`;
+  }
+
   try {
     const calls = [apiCall('getThuChiData', {}), apiCall('getDanhMucKho', {})];
     if (STATE.user.vaiTro === 'KINH_DOANH') {
@@ -2925,27 +3008,31 @@ async function renderTabThuChi(subTab = TC_SUBTAB) {
       STATE.donBanLe = res[2].donBanLe || [];
       STATE.congTrinh = res[3].congTrinh || [];
     }
+    _LOADED_TABS.THU_CHI = true;
 
-    const pendingCount = STATE.thuChi.filter((t) => t.TrangThai === 'CHO_DUYET').length;
-    container.innerHTML = `
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold text-slate-900">Thu/Chi &amp; Công nợ</h2>
-          <button onclick="openThuChiModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">+ Lập phiếu ${canSeeFinance() ? 'Thu/Chi' : 'báo Thu'}</button>
-        </div>
-        <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
-          <button onclick="renderTabThuChi('QUY')" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${TC_SUBTAB === 'QUY' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Quỹ &amp; Duyệt VietQR ${pendingCount > 0 ? `(${pendingCount})` : ''}</button>
-          <button onclick="renderTabThuChi('PHAI_THU')" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${TC_SUBTAB === 'PHAI_THU' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Công nợ phải thu</button>
-          ${canSeeFinance() ? `<button onclick="renderTabThuChi('PHAI_TRA')" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${TC_SUBTAB === 'PHAI_TRA' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Công nợ phải trả</button>` : ''}
-        </div>
-        <div id="tc-sub-content"></div>
-      </div>`;
-
-    if (TC_SUBTAB === 'PHAI_THU') renderCongNoPhaiThuView_();
-    else if (TC_SUBTAB === 'PHAI_TRA' && canSeeFinance()) renderCongNoPhaiTraView_();
-    else renderQuyThuChiView_();
+    if (STATE.activeTab === 'THU_CHI') {
+      const subEl = document.getElementById('tc-sub-content');
+      const isTyping = subEl && subEl.contains(document.activeElement) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+      if (hasCache && subEl) {
+        const pendingCount = STATE.thuChi.filter((t) => t.TrangThai === 'CHO_DUYET').length;
+        const lbl = document.getElementById('tc-pending-lbl');
+        if (lbl) lbl.textContent = pendingCount > 0 ? `(${pendingCount})` : '';
+        if (!isTyping) {
+          if (TC_SUBTAB === 'PHAI_THU') renderCongNoPhaiThuView_();
+          else if (TC_SUBTAB === 'PHAI_TRA' && canSeeFinance()) renderCongNoPhaiTraView_();
+          else renderQuyThuChiView_();
+        }
+        document.getElementById('tc-sync-badge')?.classList.add('hidden');
+      } else {
+        drawThuChiUI(false);
+      }
+    }
   } catch (err) {
-    container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    if (!hasCache) {
+      container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    } else {
+      document.getElementById('tc-sync-badge')?.classList.add('hidden');
+    }
   }
 }
 
@@ -3080,34 +3167,51 @@ async function duyetPhieuThuChi_(maTC, status) {
 
 async function renderTabBaoHanh() {
   const container = document.getElementById('main-content');
-  container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải Bảo hành &amp; Lịch lắp...</div>`;
-  try {
-    const [bhRes, ctRes] = await Promise.all([apiCall('getBaoHanhData', {}), apiCall('getCongTrinhData', {})]);
-    STATE.baoHanh = bhRes.baoHanh || [];
-    STATE.congTrinh = ctRes.congTrinh || [];
+  const hasCache = !!_LOADED_TABS.BAO_HANH;
 
+  const renderBhParts = () => {
     const lichLap = STATE.congTrinh.filter((c) => c.TrangThaiTienDo !== 'HOAN_THANH' && c.TrangThaiTienDo !== 'HUY');
     const canCreateBH = ['GIAM_DOC', 'KE_TOAN', 'KY_THUAT'].includes(STATE.user.vaiTro);
 
+    const lichCountEl = document.getElementById('bh-lich-count');
+    if (lichCountEl) lichCountEl.textContent = lichLap.length;
+
+    const lichBox = document.getElementById('bh-lich-list');
+    if (lichBox) {
+      lichBox.innerHTML = lichLap.length ? lichLap.map((c) => `
+        <div onclick="switchTab('CONG_TRINH')" class="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-400 cursor-pointer space-y-1">
+          <div class="flex justify-between gap-2"><span class="text-xs font-bold text-slate-900 truncate">${escHtml(c.TenCongTrinh)}</span><span class="text-[11px] font-bold text-sky-700 shrink-0">${escHtml(c.NgayHenLap ? String(c.NgayHenLap).substring(0, 10) : 'Chưa hẹn')}</span></div>
+          <div class="text-[11px] text-slate-600">${escHtml(c.TenKH)} · ${escHtml(c.SDT)}</div>
+          <div class="text-[11px] text-slate-500 truncate">${escHtml(c.DiaChiLapDat)}</div>
+          <span class="inline-block text-[10px] px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-semibold">${escHtml(c.TrangThaiTienDo)}</span>
+        </div>`).join('') : `<div class="col-span-full text-center text-xs text-slate-400 py-4">Không có lịch lắp đặt đang chờ.</div>`;
+    }
+
+    const tbody = document.getElementById('bh-table-body');
+    if (tbody) {
+      tbody.innerHTML = STATE.baoHanh.length ? STATE.baoHanh.slice().reverse().map((b) => `
+        <tr>
+          <td class="px-3 py-2"><strong>${escHtml(b.MaBH)}</strong><div class="text-[10px] text-slate-400">${escHtml(String(b.NgayTiepNhan).substring(0, 10))}</div></td>
+          <td class="px-3 py-2"><strong>${escHtml(b.TenKH)}</strong> (${escHtml(b.SDT)})<div class="text-[10px] text-slate-500">${escHtml(b.TenThietBi)} ${b.Serial ? '· SN: ' + escHtml(b.Serial) : ''}</div></td>
+          <td class="px-3 py-2">${escHtml(b.NoiDungLoi)}</td>
+          <td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${b.TrangThai === 'HOAN_THANH' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${escHtml(b.TrangThai)}</span></td>
+          <td class="px-3 py-2 text-right whitespace-nowrap">${b.AnhLoiID ? `<a href="${driveFullUrl(b.AnhLoiID)}" target="_blank" class="text-sky-600 font-semibold mr-2 underline">Ảnh</a>` : ''}${canCreateBH ? `<button onclick="openBaoHanhModal('${escHtml(b.MaBH)}')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">Sửa</button>` : ''}</td>
+        </tr>`).join('') : `<tr><td colspan="5" class="py-6 text-center text-slate-400">Chưa có phiếu bảo hành nào.</td></tr>`;
+    }
+  };
+
+  const drawBaoHanhUI = (syncing) => {
+    const canCreateBH = ['GIAM_DOC', 'KE_TOAN', 'KY_THUAT'].includes(STATE.user.vaiTro);
     container.innerHTML = `
       <div class="space-y-5">
-        <!-- MUC 1: LICH LAP DAT -->
         <section class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="calendar-clock" class="w-4 h-4 text-sky-600"></i> 1. Lịch lắp đặt công trình (${lichLap.length})</h2>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="calendar-clock" class="w-4 h-4 text-sky-600"></i> 1. Lịch lắp đặt công trình (<span id="bh-lich-count">0</span>)</h2>
+            <span id="bh-sync-badge" class="text-[11px] text-sky-600 ${syncing ? '' : 'hidden'}">⟳ Đang đồng bộ...</span>
           </div>
-          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            ${lichLap.length ? lichLap.map((c) => `
-              <div onclick="switchTab('CONG_TRINH')" class="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-400 cursor-pointer space-y-1">
-                <div class="flex justify-between gap-2"><span class="text-xs font-bold text-slate-900 truncate">${escHtml(c.TenCongTrinh)}</span><span class="text-[11px] font-bold text-sky-700 shrink-0">${escHtml(c.NgayHenLap ? String(c.NgayHenLap).substring(0, 10) : 'Chưa hẹn')}</span></div>
-                <div class="text-[11px] text-slate-600">${escHtml(c.TenKH)} · ${escHtml(c.SDT)}</div>
-                <div class="text-[11px] text-slate-500 truncate">${escHtml(c.DiaChiLapDat)}</div>
-                <span class="inline-block text-[10px] px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-semibold">${escHtml(c.TrangThaiTienDo)}</span>
-              </div>`).join('') : `<div class="col-span-full text-center text-xs text-slate-400 py-4">Không có lịch lắp đặt đang chờ.</div>`}
-          </div>
+          <div id="bh-lich-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
         </section>
 
-        <!-- MUC 2: TRA CUU 4-TRONG-1 & PHIEU BAO HANH -->
         <section class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="wrench" class="w-4 h-4 text-amber-600"></i> 2. Tra cứu &amp; Phiếu Bảo hành / Sửa chữa</h2>
@@ -3123,23 +3227,41 @@ async function renderTabBaoHanh() {
           <div class="overflow-x-auto pt-2">
             <table class="w-full text-xs text-left">
               <thead class="bg-slate-50 border-b text-slate-600"><tr><th class="px-3 py-2">Mã / Ngày</th><th class="px-3 py-2">Khách hàng / Thiết bị</th><th class="px-3 py-2">Nội dung lỗi</th><th class="px-3 py-2 text-center">Trạng thái</th><th class="px-3 py-2 text-right">Ảnh / Sửa</th></tr></thead>
-              <tbody class="divide-y">
-                ${STATE.baoHanh.length ? STATE.baoHanh.slice().reverse().map((b) => `
-                  <tr>
-                    <td class="px-3 py-2"><strong>${escHtml(b.MaBH)}</strong><div class="text-[10px] text-slate-400">${escHtml(String(b.NgayTiepNhan).substring(0, 10))}</div></td>
-                    <td class="px-3 py-2"><strong>${escHtml(b.TenKH)}</strong> (${escHtml(b.SDT)})<div class="text-[10px] text-slate-500">${escHtml(b.TenThietBi)} ${b.Serial ? '· SN: ' + escHtml(b.Serial) : ''}</div></td>
-                    <td class="px-3 py-2">${escHtml(b.NoiDungLoi)}</td>
-                    <td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${b.TrangThai === 'HOAN_THANH' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${escHtml(b.TrangThai)}</span></td>
-                    <td class="px-3 py-2 text-right whitespace-nowrap">${b.AnhLoiID ? `<a href="${driveFullUrl(b.AnhLoiID)}" target="_blank" class="text-sky-600 font-semibold mr-2 underline">Ảnh</a>` : ''}${canCreateBH ? `<button onclick="openBaoHanhModal('${escHtml(b.MaBH)}')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">Sửa</button>` : ''}</td>
-                  </tr>`).join('') : `<tr><td colspan="5" class="py-6 text-center text-slate-400">Chưa có phiếu bảo hành nào.</td></tr>`}
-              </tbody>
+              <tbody id="bh-table-body" class="divide-y"></tbody>
             </table>
           </div>
         </section>
       </div>`;
+    renderBhParts();
     if (window.lucide) lucide.createIcons();
+  };
+
+  if (hasCache) {
+    drawBaoHanhUI(true);
+  } else {
+    container.innerHTML = `<div class="py-10 text-center text-slate-400 text-sm">Đang tải Bảo hành &amp; Lịch lắp...</div>`;
+  }
+
+  try {
+    const [bhRes, ctRes] = await Promise.all([apiCall('getBaoHanhData', {}), apiCall('getCongTrinhData', {})]);
+    STATE.baoHanh = bhRes.baoHanh || [];
+    STATE.congTrinh = ctRes.congTrinh || [];
+    _LOADED_TABS.BAO_HANH = true;
+
+    if (STATE.activeTab === 'BAO_HANH') {
+      if (hasCache && document.getElementById('bh-table-body')) {
+        renderBhParts();
+        document.getElementById('bh-sync-badge')?.classList.add('hidden');
+      } else {
+        drawBaoHanhUI(false);
+      }
+    }
   } catch (err) {
-    container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    if (!hasCache) {
+      container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-xs">Lỗi: ${escHtml(err.message)}</div>`;
+    } else {
+      document.getElementById('bh-sync-badge')?.classList.add('hidden');
+    }
   }
 }
 
