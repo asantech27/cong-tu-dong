@@ -1,7 +1,7 @@
 // Service Worker - App Quan Ly Cua & Cong Tu Dong
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.1';
 const CACHE_PREFIX = 'cuacong-v21-cache-';
-const CACHE_NAME = CACHE_PREFIX + 'v3';
+const CACHE_NAME = CACHE_PREFIX + 'v4';
 
 const CORE_ASSETS = [
   './',
@@ -10,14 +10,20 @@ const CORE_ASSETS = [
   './manifest.json'
 ];
 
-// Cai dat cache cac file cot loi
+const STATIC_CDN_HOSTS = [
+  'cdn.tailwindcss.com',
+  'unpkg.com',
+  'cdnjs.cloudflare.com',
+  'cdn.jsdelivr.net'
+];
+
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
   );
 });
 
-// Kich hoat va tu dong xoa sach cac phien ban cache cu cung prefix
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -30,41 +36,61 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Nhan lenh cap nhat ngay tu nut "Cap nhat App moi" tren giao dien
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
 });
 
-// Chien luoc Network-First cho file noi bo, bo qua hoan toan request API ngoai
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Khong cache API Google Apps Script, OAuth, Google Drive
+
+  // Bo qua API Google Apps Script, OAuth, Google Drive
   if (
     url.hostname.includes('script.google.com') ||
     url.hostname.includes('script.googleusercontent.com') ||
     url.hostname.includes('oauth2.googleapis.com') ||
-    url.hostname.includes('accounts.google.com')
+    url.hostname.includes('accounts.google.com') ||
+    url.hostname.includes('drive.google.com')
   ) {
     return;
   }
 
-  // Chi xu ly cache cho tai nguyen cung domain GitHub Pages
+  // 1. Thu vien CDN tinh -> Cache-First (lay tu may trong 0.01s)
+  if (STATIC_CDN_HOSTS.some((h) => url.hostname.includes(h))) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && (res.status === 200 || res.type === 'opaque')) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // 2. File noi bo GitHub Pages -> Stale-While-Revalidate (mo tuc thi, cap nhat ngam)
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+    caches.match(req).then((cached) => {
+      const networkFetch = fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }
+          return res;
+        })
+        .catch(() => cached || caches.match('./index.html'));
+      return cached || networkFetch;
+    })
   );
 });
