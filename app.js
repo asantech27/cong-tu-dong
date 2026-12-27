@@ -3043,23 +3043,26 @@ function renderQuyThuChiView_() {
     <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
       <table class="w-full text-xs text-left">
         <thead class="bg-slate-50 border-b text-slate-600">
-          <tr><th class="px-3 py-2.5">Mã / Ngày</th><th class="px-3 py-2.5">Nội dung / Đối tượng</th><th class="px-3 py-2.5 text-right">Số tiền</th><th class="px-3 py-2.5 text-center">Trạng thái</th><th class="px-3 py-2.5 text-right">Duyệt</th></tr>
+          <tr><th class="px-3 py-2.5">Mã / Ngày</th><th class="px-3 py-2.5">Nội dung / Đối tượng</th><th class="px-3 py-2.5 text-right">Số tiền</th><th class="px-3 py-2.5 text-center">Trạng thái</th><th class="px-3 py-2.5 text-right">Thao tác</th></tr>
         </thead>
         <tbody class="divide-y">
           ${rows.length ? rows.map((t) => {
             const isThu = t.LoaiGD === 'THU';
             const badge = t.TrangThai === 'DA_DUYET' ? 'bg-emerald-100 text-emerald-700' : (t.TrangThai === 'TU_CHOI' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800');
+            const isPending = t.TrangThai === 'CHO_DUYET';
+            const canEdit = isPending && !String(t.RequestID || '').endsWith('_TC') && (canSeeFinance() || String(t.NguoiTao).toLowerCase().trim() === STATE.user.email);
             return `
             <tr>
               <td class="px-3 py-2.5"><strong>${escHtml(t.MaTC)}</strong><div class="text-[10px] text-slate-400">${escHtml(String(t.NgayGiaoDich).substring(0, 10))}</div></td>
               <td class="px-3 py-2.5"><div class="font-medium text-slate-800">${escHtml(t.NoiDung)}</div><div class="text-[10px] text-slate-500">${escHtml(t.TenDoiTuong || '')} · ${escHtml(t.HinhThuc)} ${t.MaThamChieu ? '· ' + escHtml(t.MaThamChieu) : ''}</div></td>
               <td class="px-3 py-2.5 text-right font-bold whitespace-nowrap ${isThu ? 'text-emerald-700' : 'text-rose-600'}">${isThu ? '+' : '-'}${fmtMoney(t.SoTien)}</td>
               <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${badge}">${escHtml(t.TrangThai)}</span></td>
-              <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                ${t.TrangThai === 'CHO_DUYET' && canSeeFinance() ? `
+              <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1">
+                ${canEdit ? `<button onclick="openThuChiModal('','','',0,'','','${escHtml(t.MaTC)}')" class="px-2 py-1 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold">Sửa</button>` : ''}
+                ${isPending && canSeeFinance() ? `
                   <button onclick="duyetPhieuThuChi_('${escHtml(t.MaTC)}','DA_DUYET')" class="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold">Duyệt</button>
                   <button onclick="duyetPhieuThuChi_('${escHtml(t.MaTC)}','TU_CHOI')" class="px-2 py-1 rounded bg-red-100 text-red-700 text-[10px] font-bold">Từ chối</button>
-                ` : '—'}
+                ` : (!canEdit ? '—' : '')}
               </td>
             </tr>`;
           }).join('') : `<tr><td colspan="5" class="py-8 text-center text-slate-400">Chưa có phiếu thu/chi.</td></tr>`}
@@ -3088,60 +3091,87 @@ function renderCongNoPhaiTraView_() {
   box.innerHTML = `<div class="bg-white rounded-2xl border overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="px-3 py-2">Đối tác</th><th class="px-3 py-2">Loại / SĐT</th><th class="px-3 py-2 text-right">Phải trả</th><th class="px-3 py-2 text-right">Trả nợ</th></tr></thead><tbody class="divide-y">${list.length ? list.map((d) => `<tr><td class="px-3 py-2 font-bold">${escHtml(d.TenDT)}<div class="text-[10px] font-normal text-slate-400">${escHtml(d.MaDT)}</div></td><td class="px-3 py-2">${escHtml(d.LoaiDT)} · ${escHtml(d.SDT)}</td><td class="px-3 py-2 text-right font-bold text-rose-600">${fmtMoney(d.CongNoPhaiTra)}</td><td class="px-3 py-2 text-right"><button onclick="openThuChiModal('CHI','${escHtml(d.MaDT)}','${escHtml(d.TenDT)}',${Number(d.CongNoPhaiTra)})" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-semibold text-[11px]">Trả tiền</button></td></tr>`).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">Không có nợ phải trả.</td></tr>`}</tbody></table></div>`;
 }
 
-function openThuChiModal(defaultLoai = 'THU', maDT = '', tenDT = '', defaultMoney = 0, defaultRef = '', defaultNhom = 'CONG_TRINH') {
+function openThuChiModal(defaultLoai = 'THU', maDT = '', tenDT = '', defaultMoney = 0, defaultRef = '', defaultNhom = 'CONG_TRINH', editMaTC = '') {
   const isKD = STATE.user.vaiTro === 'KINH_DOANH';
+  const editItem = editMaTC ? (STATE.thuChi || []).find((x) => x.MaTC === editMaTC) : null;
+
+  const loaiVal = editItem ? editItem.LoaiGD : (defaultLoai || 'THU');
+  const nhomVal = editItem ? editItem.NhomGD : (defaultNhom || 'CONG_TRINH');
+  const refVal = editItem ? (editItem.MaThamChieu || '') : (defaultRef || '');
+  const ngayVal = editItem ? String(editItem.NgayGiaoDich || '').substring(0, 10) : todayStr();
+  const maDtVal = editItem ? (editItem.MaDoiTuong || '') : (maDT || '');
+  const tenDtVal = editItem ? (editItem.TenDoiTuong || '') : (tenDT || '');
+  const tienVal = editItem ? Number(editItem.SoTien || 0) : (defaultMoney || 0);
+  const htVal = editItem ? (editItem.HinhThuc || 'CHUYEN_KHOAN_VIETQR') : 'CHUYEN_KHOAN_VIETQR';
+  const ndVal = editItem ? (editItem.NoiDung || '') : '';
+
   const body = `
     <div class="space-y-2.5 text-xs">
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="block text-[11px] font-semibold mb-1">Loại phiếu</label>
           <select id="tc-loai" ${isKD ? 'disabled' : ''} onchange="previewTcVietQr_()" class="w-full px-2 py-1.5 rounded border">
-            <option value="THU" ${defaultLoai === 'THU' ? 'selected' : ''}>Phiếu Thu</option>
-            ${!isKD ? `<option value="CHI" ${defaultLoai === 'CHI' ? 'selected' : ''}>Phiếu Chi</option>` : ''}
+            <option value="THU" ${loaiVal === 'THU' ? 'selected' : ''}>Phiếu Thu</option>
+            ${!isKD ? `<option value="CHI" ${loaiVal === 'CHI' ? 'selected' : ''}>Phiếu Chi</option>` : ''}
           </select>
         </div>
         <div>
           <label class="block text-[11px] font-semibold mb-1">Nhóm giao dịch</label>
           <select id="tc-nhom" onchange="refreshTcRefOptions_()" class="w-full px-2 py-1.5 rounded border">
-            <option value="CONG_TRINH" ${defaultNhom === 'CONG_TRINH' ? 'selected' : ''}>Công trình</option>
-            <option value="BAN_LE" ${defaultNhom === 'BAN_LE' ? 'selected' : ''}>Bán lẻ</option>
-            <option value="TRA_NCC" ${defaultNhom === 'TRA_NCC' ? 'selected' : ''}>Trả NCC</option>
-            <option value="TRA_THO" ${defaultNhom === 'TRA_THO' ? 'selected' : ''}>Trả thợ ngoài</option>
-            <option value="KHAC" ${defaultNhom === 'KHAC' ? 'selected' : ''}>Khác</option>
+            <option value="CONG_TRINH" ${nhomVal === 'CONG_TRINH' ? 'selected' : ''}>Công trình</option>
+            <option value="BAN_LE" ${nhomVal === 'BAN_LE' ? 'selected' : ''}>Bán lẻ</option>
+            <option value="TRA_NCC" ${nhomVal === 'TRA_NCC' ? 'selected' : ''}>Trả NCC</option>
+            <option value="TRA_THO" ${nhomVal === 'TRA_THO' ? 'selected' : ''}>Trả thợ ngoài</option>
+            <option value="KHAC" ${nhomVal === 'KHAC' ? 'selected' : ''}>Khác</option>
           </select>
         </div>
       </div>
 
       <div id="tc-ref-picker-wrap">
         <label class="block text-[11px] font-semibold mb-1">Chọn nhanh từ dữ liệu <span id="tc-ref-loading" class="text-sky-600 font-normal hidden">(Đang tải danh sách...)</span></label>
-        <select id="tc-ref-select" onchange="onSelectTcRef_()" class="w-full px-2 py-1.5 rounded border bg-sky-50/50 border-sky-200"></select>
+        <select id="tc-ref-select" onchange="onSelectTcRef_('${escHtml(editMaTC)}')" class="w-full px-2 py-1.5 rounded border bg-sky-50/50 border-sky-200"></select>
+        <div id="tc-pending-warn" class="hidden mt-1 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1"></div>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="block text-[11px] font-semibold mb-1">Mã tham chiếu (BL/CT/PN)</label><input id="tc-ref" value="${escHtml(defaultRef)}" placeholder="Ví dụ: CT0001" class="w-full px-3 py-1.5 rounded border" /></div>
-        <div><label class="block text-[11px] font-semibold mb-1">Ngày giao dịch</label><input id="tc-ngay" type="date" value="${todayStr()}" class="w-full px-3 py-1.5 rounded border" /></div>
+        <div><label class="block text-[11px] font-semibold mb-1">Mã tham chiếu (BL/CT/PN)</label><input id="tc-ref" value="${escHtml(refVal)}" placeholder="Ví dụ: CT0001" class="w-full px-3 py-1.5 rounded border" /></div>
+        <div><label class="block text-[11px] font-semibold mb-1">Ngày giao dịch</label><input id="tc-ngay" type="date" value="${escHtml(ngayVal)}" class="w-full px-3 py-1.5 rounded border" /></div>
       </div>
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="block text-[11px] font-semibold mb-1">Mã đối tượng</label><input id="tc-madt" value="${escHtml(maDT)}" placeholder="KH0001 / DT0001" class="w-full px-3 py-1.5 rounded border" /></div>
-        <div><label class="block text-[11px] font-semibold mb-1">Tên đối tượng</label><input id="tc-tendt" value="${escHtml(tenDT)}" placeholder="Ví dụ: Anh Hùng" class="w-full px-3 py-1.5 rounded border" /></div>
+        <div><label class="block text-[11px] font-semibold mb-1">Mã đối tượng</label><input id="tc-madt" value="${escHtml(maDtVal)}" placeholder="KH0001 / DT0001" class="w-full px-3 py-1.5 rounded border" /></div>
+        <div><label class="block text-[11px] font-semibold mb-1">Tên đối tượng</label><input id="tc-tendt" value="${escHtml(tenDtVal)}" placeholder="Ví dụ: Anh Hùng" class="w-full px-3 py-1.5 rounded border" /></div>
       </div>
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="block text-[11px] font-semibold mb-1">Số tiền (đ) *</label><input id="tc-tien" type="text" inputmode="numeric" value="${fmtMoneyInputVal(defaultMoney)}" placeholder="Ví dụ: 5.000.000" oninput="handleMoneyInputLive(this); previewTcVietQr_();" class="w-full px-3 py-1.5 rounded border font-bold" /></div>
-        <div><label class="block text-[11px] font-semibold mb-1">Hình thức</label><select id="tc-ht" onchange="previewTcVietQr_()" class="w-full px-2 py-1.5 rounded border"><option value="CHUYEN_KHOAN_VIETQR">Chuyển khoản VietQR</option><option value="TIEN_MAT">Tiền mặt</option></select></div>
+        <div><label class="block text-[11px] font-semibold mb-1">Số tiền (đ) *</label><input id="tc-tien" type="text" inputmode="numeric" value="${fmtMoneyInputVal(tienVal)}" placeholder="Ví dụ: 5.000.000" oninput="handleMoneyInputLive(this); previewTcVietQr_();" class="w-full px-3 py-1.5 rounded border font-bold" /></div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Hình thức</label>
+          <select id="tc-ht" onchange="previewTcVietQr_()" class="w-full px-2 py-1.5 rounded border">
+            <option value="CHUYEN_KHOAN_VIETQR" ${htVal === 'CHUYEN_KHOAN_VIETQR' ? 'selected' : ''}>Chuyển khoản VietQR</option>
+            <option value="TIEN_MAT" ${htVal === 'TIEN_MAT' ? 'selected' : ''}>Tiền mặt</option>
+          </select>
+        </div>
       </div>
-      <div><label class="block text-[11px] font-semibold mb-1">Nội dung *</label><input id="tc-nd" placeholder="Ví dụ: Tạm ứng / Thu tiền công trình CT0001" oninput="previewTcVietQr_()" class="w-full px-3 py-1.5 rounded border" /></div>
+      <div><label class="block text-[11px] font-semibold mb-1">Nội dung *</label><input id="tc-nd" value="${escHtml(ndVal)}" placeholder="Ví dụ: Tạm ứng / Thu tiền công trình CT0001" oninput="previewTcVietQr_()" class="w-full px-3 py-1.5 rounded border" /></div>
+      ${canSeeFinance() ? `
+        <label class="inline-flex items-center gap-1.5 font-semibold text-emerald-700 pt-0.5 cursor-pointer">
+          <input id="tc-duyetngay" type="checkbox" /> Duyệt ngay (đã nhận/chi tiền thực tế)
+        </label>` : ''}
       <div id="tc-vietqr-box" class="text-center hidden pt-2"></div>
     </div>`;
-  openModal('Lập phiếu Thu / Chi', body, `<button onclick="closeModal()" class="px-3 py-1.5 rounded bg-slate-200 text-xs">Hủy</button><button onclick="submitThuChi_()" class="px-4 py-1.5 rounded bg-sky-600 text-white text-xs font-bold">Lưu phiếu</button>`);
-  refreshTcRefOptions_(defaultRef);
-  ensureTcLookupData_();
+  openModal(
+    editItem ? `Sửa phiếu Thu/Chi: ${editItem.MaTC}` : 'Lập phiếu Thu / Chi',
+    body,
+    `<button onclick="closeModal()" class="px-3 py-1.5 rounded bg-slate-200 text-xs">Hủy</button><button onclick="submitThuChi_('${escHtml(editMaTC)}')" class="px-4 py-1.5 rounded bg-sky-600 text-white text-xs font-bold">${editItem ? 'Cập nhật phiếu' : 'Lưu phiếu'}</button>`
+  );
+  refreshTcRefOptions_(refVal, editMaTC);
+  ensureTcLookupData_(editMaTC);
   previewTcVietQr_();
 }
 
-async function ensureTcLookupData_() {
+async function ensureTcLookupData_(editMaTC = '') {
   const needCT = !_LOADED_TABS.CONG_TRINH && !(STATE.congTrinh && STATE.congTrinh.length);
   const needBL = !_LOADED_TABS.BAN_LE && !(STATE.donBanLe && STATE.donBanLe.length);
-  const needKho = !STATE.user || !['KINH_DOANH'].includes(STATE.user.vaiTro) ? (!_LOADED_TABS.KHO && !(STATE.phieuNhap && STATE.phieuNhap.length)) : false;
+  const needKho = (!STATE.user || !['KINH_DOANH'].includes(STATE.user.vaiTro)) ? (!_LOADED_TABS.KHO && !(STATE.phieuNhap && STATE.phieuNhap.length)) : false;
   if (!needCT && !needBL && !needKho) return;
 
   document.getElementById('tc-ref-loading')?.classList.remove('hidden');
@@ -3151,13 +3181,28 @@ async function ensureTcLookupData_() {
     if (needBL) jobs.push(apiCall('getBanLeData', {}).then((r) => { STATE.donBanLe = r.donBanLe || []; _LOADED_TABS.BAN_LE = true; }));
     if (needKho) jobs.push(apiCall('getKhoData', {}).then((r) => { STATE.phieuNhap = r.phieuNhap || []; }));
     await Promise.all(jobs);
-    refreshTcRefOptions_();
+    refreshTcRefOptions_('', editMaTC);
   } catch (e) {} finally {
     document.getElementById('tc-ref-loading')?.classList.add('hidden');
   }
 }
 
-function refreshTcRefOptions_(preselectRef = '') {
+function getLatestKhName_(maKH, fallbackName) {
+  if (maKH && STATE.khachHang && STATE.khachHang.length) {
+    const kh = STATE.khachHang.find((k) => k.MaKH === maKH);
+    if (kh && kh.TenKH) return kh.TenKH;
+  }
+  return fallbackName || '';
+}
+
+function getPendingThuByRef_(ref, excludeMaTC = '') {
+  if (!ref) return 0;
+  return (STATE.thuChi || [])
+    .filter((t) => t.TrangThai === 'CHO_DUYET' && t.LoaiGD === 'THU' && String(t.MaThamChieu || '').trim() === ref && t.MaTC !== excludeMaTC)
+    .reduce((s, t) => s + (Number(t.SoTien) || 0), 0);
+}
+
+function refreshTcRefOptions_(preselectRef = '', editMaTC = '') {
   const sel = document.getElementById('tc-ref-select');
   const wrap = document.getElementById('tc-ref-picker-wrap');
   const nhom = document.getElementById('tc-nhom')?.value || 'CONG_TRINH';
@@ -3168,26 +3213,33 @@ function refreshTcRefOptions_(preselectRef = '') {
     const list = (STATE.congTrinh || []).filter((c) => c.TrangThaiTienDo !== 'HUY').slice().sort((a, b) => (Number(b.ConPhaiThu || 0) > 0 ? 1 : 0) - (Number(a.ConPhaiThu || 0) > 0 ? 1 : 0));
     opts = list.map((c) => {
       const no = Number(c.ConPhaiThu || 0);
+      const pending = getPendingThuByRef_(c.MaCT, editMaTC);
+      const tenKH = getLatestKhName_(c.MaKH, c.TenKH);
+      const goiY = Math.max(0, no - pending);
       return {
         ref: c.MaCT,
         maDT: c.MaKH || '',
-        tenDT: c.TenKH || '',
-        money: no > 0 ? no : 0,
+        tenDT: tenKH,
+        money: goiY,
+        pending: pending,
         note: `Thu tiền công trình ${c.MaCT} - ${c.TenCongTrinh}`,
-        label: `${c.MaCT} · ${c.TenCongTrinh} (${c.TenKH || '—'})${no > 0 ? ' — Còn thu: ' + fmtMoney(no) : ' — Đã thu đủ'}`
+        label: `${c.MaCT} · ${c.TenCongTrinh} (${tenKH || '—'})${no > 0 ? ' — Còn thu: ' + fmtMoney(no) : ' — Đã thu đủ'}${pending > 0 ? ' [Chờ duyệt: ' + fmtMoney(pending) + ']' : ''}`
       };
     });
   } else if (nhom === 'BAN_LE') {
     const list = (STATE.donBanLe || []).slice().reverse().sort((a, b) => (Number(b.ConNo || 0) > 0 ? 1 : 0) - (Number(a.ConNo || 0) > 0 ? 1 : 0));
     opts = list.map((d) => {
       const no = Number(d.ConNo || 0);
+      const pending = getPendingThuByRef_(d.MaDon, editMaTC);
+      const tenKH = getLatestKhName_(d.MaKH, d.TenKH);
       return {
         ref: d.MaDon,
         maDT: d.MaKH || '',
-        tenDT: d.TenKH || '',
-        money: no > 0 ? no : 0,
+        tenDT: tenKH,
+        money: Math.max(0, no - pending),
+        pending: pending,
         note: `Thu nợ đơn bán lẻ ${d.MaDon}`,
-        label: `${d.MaDon} · ${d.TenKH || 'Khách lẻ'}${no > 0 ? ' — Nợ: ' + fmtMoney(no) : ' — Đủ'}`
+        label: `${d.MaDon} · ${tenKH || 'Khách lẻ'}${no > 0 ? ' — Nợ: ' + fmtMoney(no) : ' — Đủ'}${pending > 0 ? ' [Chờ duyệt: ' + fmtMoney(pending) + ']' : ''}`
       };
     });
   } else if (nhom === 'TRA_NCC') {
@@ -3199,6 +3251,7 @@ function refreshTcRefOptions_(preselectRef = '') {
         maDT: p.MaNCC || '',
         tenDT: p.TenNCC || '',
         money: no > 0 ? no : 0,
+        pending: 0,
         note: `Thanh toán phiếu nhập ${p.MaPN}`,
         label: `${p.MaPN} · ${p.TenNCC || 'NCC'}${no > 0 ? ' — Nợ: ' + fmtMoney(no) : ' — Đủ'}`
       };
@@ -3210,6 +3263,7 @@ function refreshTcRefOptions_(preselectRef = '') {
       maDT: t.MaDT,
       tenDT: t.TenDT,
       money: Number(t.CongNoPhaiTra || 0),
+      pending: 0,
       note: `Thanh toán công thợ ${t.TenDT}`,
       label: `${t.MaDT} · ${t.TenDT}${Number(t.CongNoPhaiTra || 0) > 0 ? ' — Nợ: ' + fmtMoney(t.CongNoPhaiTra) : ''}`
     }));
@@ -3224,9 +3278,22 @@ function refreshTcRefOptions_(preselectRef = '') {
   const curRef = preselectRef || document.getElementById('tc-ref')?.value.trim() || '';
   sel.innerHTML = `<option value="">-- Chọn từ danh sách (${opts.length}) hoặc tự nhập bên dưới --</option>` +
     opts.map((o, idx) => `<option value="${idx}" ${curRef && o.ref === curRef ? 'selected' : ''}>${escHtml(o.label)}</option>`).join('');
+  updateTcPendingWarn_(curRef, editMaTC);
 }
 
-function onSelectTcRef_() {
+function updateTcPendingWarn_(ref, editMaTC = '') {
+  const warn = document.getElementById('tc-pending-warn');
+  if (!warn) return;
+  const pending = getPendingThuByRef_(ref, editMaTC);
+  if (pending > 0) {
+    warn.classList.remove('hidden');
+    warn.textContent = `⚠ ${ref} đang có phiếu thu chờ duyệt (${fmtMoney(pending)}). Hãy duyệt hoặc sửa phiếu cũ để tránh tạo trùng!`;
+  } else {
+    warn.classList.add('hidden');
+  }
+}
+
+function onSelectTcRef_(editMaTC = '') {
   const idx = document.getElementById('tc-ref-select')?.value;
   if (idx === '' || idx === undefined || !window._TC_REF_OPTS) return;
   const item = window._TC_REF_OPTS[Number(idx)];
@@ -3235,12 +3302,13 @@ function onSelectTcRef_() {
   document.getElementById('tc-ref').value = item.ref || '';
   if (item.maDT) document.getElementById('tc-madt').value = item.maDT;
   if (item.tenDT) document.getElementById('tc-tendt').value = item.tenDT;
-  if (item.money > 0) document.getElementById('tc-tien').value = fmtMoneyInputVal(item.money);
+  document.getElementById('tc-tien').value = item.money > 0 ? fmtMoneyInputVal(item.money) : '';
   const ndEl = document.getElementById('tc-nd');
   if (ndEl && (!ndEl.value.trim() || ndEl.dataset.auto === '1')) {
     ndEl.value = item.note || '';
     ndEl.dataset.auto = '1';
   }
+  updateTcPendingWarn_(item.ref, editMaTC);
   previewTcVietQr_();
 }
 
@@ -3260,21 +3328,30 @@ function previewTcVietQr_() {
   }
 }
 
-async function submitThuChi_() {
-  showLoader('Đang lưu phiếu...');
+async function submitThuChi_(editMaTC = '') {
+  const loai = document.getElementById('tc-loai').value;
+  const ref = document.getElementById('tc-ref').value.trim();
+  const pending = loai === 'THU' ? getPendingThuByRef_(ref, editMaTC) : 0;
+  if (pending > 0 && !confirm(`${ref} đang có phiếu thu chờ duyệt (${fmtMoney(pending)}).\nBạn có chắc chắn muốn lập thêm phiếu nữa không?`)) {
+    return;
+  }
+
+  showLoader(editMaTC ? 'Đang cập nhật phiếu...' : 'Đang lưu phiếu...');
   try {
     const res = await apiCall('saveThuChi', {
-      LoaiGD: document.getElementById('tc-loai').value,
+      MaTC: editMaTC,
+      LoaiGD: loai,
       NhomGD: document.getElementById('tc-nhom').value,
-      MaThamChieu: document.getElementById('tc-ref').value.trim(),
+      MaThamChieu: ref,
       NgayGiaoDich: document.getElementById('tc-ngay').value,
       MaDoiTuong: document.getElementById('tc-madt').value.trim(),
       TenDoiTuong: document.getElementById('tc-tendt').value.trim(),
       SoTien: parseMoneyInput(document.getElementById('tc-tien').value),
       HinhThuc: document.getElementById('tc-ht').value,
+      DuyetNgay: !!document.getElementById('tc-duyetngay')?.checked,
       NoiDung: document.getElementById('tc-nd').value.trim()
     }, { isWrite: true });
-    toast(`Đã tạo phiếu ${res.MaTC} (${res.TrangThai})`, 'success');
+    toast(`${editMaTC ? 'Đã cập nhật' : 'Đã tạo'} phiếu ${res.MaTC} (${res.TrangThai})`, 'success');
     closeModal();
     renderTabThuChi('QUY');
   } catch (err) { toast(err.message, 'error'); } finally { hideLoader(); }
