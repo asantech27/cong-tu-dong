@@ -2629,6 +2629,8 @@ function renderCongTrinhModalContent_() {
 
   const ctObj = CT_FORM.maCT ? STATE.congTrinh.find((x) => x.MaCT === CT_FORM.maCT) : null;
   const cps = CT_FORM.maCT ? STATE.chiPhiCongTrinh.filter((x) => x.MaCT === CT_FORM.maCT) : [];
+  const soDotDaXuat = CT_FORM.maCT ? STATE.phieuXuat.filter((p) => p.MaCT === CT_FORM.maCT).length : 0;
+  const conVatTuChuaXuat = CT_FORM.items.some((x) => !x.LaHangMucCong && Number(x.SL_BaoGia || 0) > Number(x.SL_DaXuat || 0));
   const hasReservedOrUsed = CT_FORM.khoaSua ||
     (ctObj && ['DA_CHOT_GIU_HANG', 'DANG_THI_CONG', 'NGHIEM_THU', 'HOAN_THANH'].includes(ctObj.TrangThaiTienDo)) ||
     CT_FORM.items.some((x) => Number(x.SL_DaGiu || 0) > 0 || Number(x.SL_DaXuat || 0) > 0);
@@ -2639,7 +2641,11 @@ function renderCongTrinhModalContent_() {
       <div class="flex flex-wrap gap-1.5 pb-2 border-b border-slate-200">
         ${isAdmin ? `<button type="button" onclick="toggleLockBaoGia_('${escHtml(CT_FORM.maCT)}', ${!CT_FORM.khoaSua})" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-semibold">${CT_FORM.khoaSua ? 'Mở khóa sửa BG' : 'Khóa báo giá'}</button>` : ''}
         ${!CT_FORM.khoaSua && ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH', 'THU_KHO'].includes(role) ? `<button type="button" onclick="chotGiuHangCT_('${escHtml(CT_FORM.maCT)}')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold">Chốt BG &amp; Giữ hàng</button>` : ''}
-        ${canExportStock ? `<button type="button" onclick="openXuatCongTrinhModal('${escHtml(CT_FORM.maCT)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Xuất kho đợt mới</button>` : ''}
+        ${canExportStock ? (
+          soDotDaXuat > 0 && !conVatTuChuaXuat
+            ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-semibold">Đã xuất đủ (${soDotDaXuat} đợt)</span>`
+            : `<button type="button" onclick="openXuatCongTrinhModal('${escHtml(CT_FORM.maCT)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Xuất kho đợt ${soDotDaXuat + 1}</button>`
+        ) : ''}
         ${canSeeFinance() ? `<button type="button" onclick="openChiPhiCTModal('${escHtml(CT_FORM.maCT)}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">+ Chi phí trực tiếp</button>` : ''}
       </div>` : ''}
 
