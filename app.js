@@ -905,16 +905,17 @@ function filterBanLeTable_() {
   const kw = (document.getElementById('bl-search')?.value || '').toLowerCase().trim();
   const tbody = document.getElementById('bl-table-body');
   if (!tbody) return;
-  const rows = STATE.donBanLe.slice().reverse().filter((d) =>
+  const allRows = STATE.donBanLe.slice().reverse().filter((d) =>
     !kw ||
     String(d.MaDon).toLowerCase().includes(kw) ||
     String(d.TenKH).toLowerCase().includes(kw) ||
     String(d.SDT).toLowerCase().includes(kw)
   );
-  if (rows.length === 0) {
+  if (allRows.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Chưa có đơn bán lẻ nào.</td></tr>`;
     return;
   }
+  const rows = allRows.slice(0, getViewLimit_('BAN_LE'));
   tbody.innerHTML = rows.map((d) => {
     const isChot = d.TrangThai === 'DA_CHOT';
     const isLockedKD = STATE.user.vaiTro === 'KINH_DOANH' && (isChot || Number(d.DaThanhToan || 0) > 0);
@@ -958,7 +959,7 @@ function filterBanLeTable_() {
           </button>
         </td>
       </tr>`;
-  }).join('');
+  }).join('') + renderLoadMoreTr_('BAN_LE', allRows.length, rows.length, 6, 'filterBanLeTable_');
 }
 
 function getPriceByGroup_(vt, group) {
@@ -1560,18 +1561,25 @@ function renderKhachHangListRows_() {
   if (!box) return;
   const canEditKH = ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH'].includes(STATE.user.vaiTro);
   const kw = (document.getElementById('kh-list-search')?.value || '').toLowerCase().trim();
-  const list = (STATE.khachHang || []).slice().reverse().filter((k) =>
+  const allList = (STATE.khachHang || []).slice().reverse().filter((k) =>
     !kw ||
     String(k.MaKH).toLowerCase().includes(kw) ||
     String(k.TenKH).toLowerCase().includes(kw) ||
     String(k.SDT).toLowerCase().includes(kw) ||
     String(k.DiaChi).toLowerCase().includes(kw)
   );
-  if (!list.length) {
+  if (!allList.length) {
     box.innerHTML = `<div class="py-8 text-center text-slate-400">Không tìm thấy khách hàng nào.</div>`;
     return;
   }
+  const list = allList.slice(0, getViewLimit_('KHACH_HANG'));
   const nhomLabel = { LE: 'Khách lẻ', DL1: 'Đại lý 1', DL2: 'Đại lý 2' };
+  const moreBtn = list.length < allList.length ? `
+    <div class="p-2.5 text-center bg-slate-50">
+      <button type="button" onclick="loadMoreView_('KHACH_HANG', renderKhachHangListRows_)" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700">
+        Đang hiện ${list.length}/${allList.length} khách — Xem thêm ${Math.min(50, allList.length - list.length)}
+      </button>
+    </div>` : '';
   box.innerHTML = list.map((k) => {
     const no = Number(k.CongNoPhaiThu || 0);
     return `
@@ -1593,7 +1601,7 @@ function renderKhachHangListRows_() {
         </div>
         ${canEditKH ? `<button type="button" onclick="openKhachHangFormModal_('${escHtml(k.MaKH)}')" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold text-[11px] shrink-0">Sửa</button>` : ''}
       </div>`;
-  }).join('');
+  }).join('') + moreBtn;
 }
 
 function openKhachHangFormModal_(maKH = '') {
@@ -1759,6 +1767,24 @@ const PN_STATE = {
 
 const _LOADED_TABS = {};
 
+const _VIEW_LIMITS = {};
+function getViewLimit_(key) {
+  return _VIEW_LIMITS[key] || 50;
+}
+function loadMoreView_(key, rerenderFn) {
+  _VIEW_LIMITS[key] = getViewLimit_(key) + 50;
+  if (typeof rerenderFn === 'function') rerenderFn();
+}
+function renderLoadMoreTr_(key, total, shown, colspan, fnName) {
+  if (shown >= total) return '';
+  const remain = total - shown;
+  return `<tr><td colspan="${colspan}" class="p-3 text-center bg-slate-50/80">
+    <button type="button" onclick="loadMoreView_('${key}', ${fnName})" class="px-4 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 shadow-sm">
+      Đang hiện ${shown}/${total} dòng — Xem thêm ${Math.min(50, remain)} dòng cũ hơn
+    </button>
+  </td></tr>`;
+}
+
 async function renderTabKho(subTab = KHO_SUBTAB) {
   KHO_SUBTAB = subTab;
   const container = document.getElementById('main-content');
@@ -1870,14 +1896,16 @@ function filterKhoTon_() {
   const grp = document.getElementById('kho-group')?.value || '';
   const tbody = document.getElementById('kho-ton-body');
   if (!tbody) return;
-  const rows = STATE.vatTu.filter((v) =>
+  const colSpan = canSeeFinance() ? 5 : 4;
+  const allRows = STATE.vatTu.filter((v) =>
     (!grp || v.NhomHang === grp) &&
     (!kw || String(v.MaVT).toLowerCase().includes(kw) || String(v.TenVT).toLowerCase().includes(kw))
   );
-  if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">Chưa có vật tư nào.</td></tr>`;
+  if (!allRows.length) {
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="py-8 text-center text-slate-400">Chưa có vật tư nào.</td></tr>`;
     return;
   }
+  const rows = allRows.slice(0, getViewLimit_('KHO_TON'));
   tbody.innerHTML = rows.map((v) => `
     <tr class="hover:bg-slate-50">
       <td class="px-3 py-2.5 cursor-pointer max-w-[180px] sm:max-w-md" onclick="openVatTuModal('${escHtml(v.MaVT)}')">
@@ -1897,7 +1925,7 @@ function filterKhoTon_() {
       <td class="px-3 py-2.5 text-right whitespace-nowrap">
         <button onclick="openQuickPriceModal('${escHtml(v.MaVT)}')" class="px-2 py-1 rounded bg-sky-50 text-sky-700 hover:bg-sky-100 text-[11px] font-semibold">Giá 3 cấp</button>
       </td>
-    </tr>`).join('');
+    </tr>`).join('') + renderLoadMoreTr_('KHO_TON', allRows.length, rows.length, colSpan, 'filterKhoTon_');
 }
 
 function openQuickPriceModal(maVT) {
@@ -2048,7 +2076,8 @@ async function submitVatTu_() {
 
 function renderKhoNhapView_() {
   const box = document.getElementById('kho-sub-content');
-  const rows = STATE.phieuNhap.slice().reverse();
+  const allRows = STATE.phieuNhap.slice().reverse();
+  const rows = allRows.slice(0, getViewLimit_('KHO_NHAP'));
   box.innerHTML = `
     <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
       <table class="w-full text-xs text-left">
@@ -2072,7 +2101,7 @@ function renderKhoNhapView_() {
                   ${p.AnhChungTuID ? 'Đổi ảnh' : '+ Ảnh'}
                 </button>
               </td>
-            </tr>`).join('') : `<tr><td colspan="4" class="py-8 text-center text-slate-400">Chưa có phiếu nhập nào.</td></tr>`}
+            </tr>`).join('') + renderLoadMoreTr_('KHO_NHAP', allRows.length, rows.length, canSeeFinance() ? 4 : 3, 'renderKhoNhapView_') : `<tr><td colspan="${canSeeFinance() ? 4 : 3}" class="py-8 text-center text-slate-400">Chưa có phiếu nhập nào.</td></tr>`}
         </tbody>
       </table>
     </div>`;
@@ -2509,12 +2538,20 @@ async function renderTabCongTrinh(subTab = CT_SUBTAB) {
 
 function renderCongTrinhListView_() {
   const box = document.getElementById('ct-sub-content');
-  const rows = STATE.congTrinh.slice().reverse();
-  // Danh sach ngoai KHONG tai anh de toc do nhanh nhat
+  const allRows = STATE.congTrinh.slice().reverse();
+  const rows = allRows.slice(0, getViewLimit_('CONG_TRINH'));
+  const moreBtn = rows.length < allRows.length ? `
+    <div class="pt-1 text-center">
+      <button type="button" onclick="loadMoreView_('CONG_TRINH', renderCongTrinhListView_)" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 shadow-sm">
+        Đang hiện ${rows.length}/${allRows.length} công trình — Xem thêm ${Math.min(50, allRows.length - rows.length)}
+      </button>
+    </div>` : '';
+
   box.innerHTML = `
     <div class="space-y-2.5">
       ${rows.length ? rows.map((c) => {
         const isLocked = c.KhoaSuaBaoGia === true || String(c.KhoaSuaBaoGia).toUpperCase() === 'TRUE';
+        const tenKH = typeof getLatestKhName_ === 'function' ? getLatestKhName_(c.MaKH, c.TenKH) : (c.TenKH || '');
         return `
         <div onclick="openCongTrinhModal('${escHtml(c.MaCT)}')" class="bg-white rounded-2xl border border-slate-200 p-3.5 hover:border-sky-400 transition cursor-pointer">
           <div class="flex flex-wrap justify-between gap-2">
@@ -2523,8 +2560,8 @@ function renderCongTrinhListView_() {
                 <span class="text-xs font-extrabold text-slate-900">${escHtml(c.TenCongTrinh)}</span>
                 ${isLocked ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">Đã khóa BG</span>` : ''}
               </div>
-              <div class="text-[11px] text-slate-500 mt-0.5">${escHtml(c.MaCT)} · ${escHtml(c.TenKH)} (${escHtml(c.SDT)}) · Hẹn lắp: <strong>${escHtml(c.NgayHenLap ? String(c.NgayHenLap).substring(0, 10) : 'Chưa hẹn')}</strong></div>
-              <div class="text-[11px] text-slate-400 truncate">${escHtml(c.DiaChiLapDat)}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${escHtml(c.MaCT)} · ${escHtml(tenKH)} (${escHtml(c.SDT)}) · Hẹn lắp: <strong>${escHtml(c.NgayHenLap ? String(c.NgayHenLap).substring(0, 10) : 'Chưa hẹn')}</strong></div>
+              ${c.DiaChiLapDat ? `<div class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5"><span class="truncate">${escHtml(c.DiaChiLapDat)}</span>${typeof buildMapsUrl_ === 'function' ? `<a href="${buildMapsUrl_(c.DiaChiLapDat)}" target="_blank" onclick="event.stopPropagation()" class="text-sky-600 font-semibold shrink-0 hover:underline">📍 Chỉ đường</a>` : ''}</div>` : ''}
             </div>
             <div class="text-right shrink-0">
               <div class="text-xs font-extrabold text-slate-900">${fmtMoney(c.TongGiaTriHopDong)}</div>
@@ -2537,7 +2574,7 @@ function renderCongTrinhListView_() {
             <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">${escHtml(c.TrangThaiThanhToan)}</span>
           </div>
         </div>`;
-      }).join('') : `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">Chưa có công trình nào.</div>`}
+      }).join('') + moreBtn : `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">Chưa có công trình nào.</div>`}
     </div>`;
 }
 
@@ -3095,7 +3132,8 @@ async function renderTabThuChi(subTab = TC_SUBTAB) {
 
 function renderQuyThuChiView_() {
   const box = document.getElementById('tc-sub-content');
-  const rows = STATE.thuChi.slice().reverse();
+  const allRows = STATE.thuChi.slice().reverse();
+  const rows = allRows.slice(0, getViewLimit_('THU_CHI'));
   box.innerHTML = `
     <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
       <table class="w-full text-xs text-left">
@@ -3122,7 +3160,7 @@ function renderQuyThuChiView_() {
                 ` : (!canEdit ? '—' : '')}
               </td>
             </tr>`;
-          }).join('') : `<tr><td colspan="5" class="py-8 text-center text-slate-400">Chưa có phiếu thu/chi.</td></tr>`}
+          }).join('') + renderLoadMoreTr_('THU_CHI', allRows.length, rows.length, 5, 'renderQuyThuChiView_') : `<tr><td colspan="5" class="py-8 text-center text-slate-400">Chưa có phiếu thu/chi.</td></tr>`}
         </tbody>
       </table>
     </div>`;
@@ -3607,18 +3645,24 @@ async function renderTabBaoHanh() {
         </div>`).join('') : `<div class="col-span-full text-center text-xs text-slate-400 py-4">Không có lịch lắp đặt đang chờ.</div>`;
     }
 
-    const tbody = document.getElementById('bh-table-body');
-    if (tbody) {
-      tbody.innerHTML = STATE.baoHanh.length ? STATE.baoHanh.slice().reverse().map((b) => `
-        <tr>
-          <td class="px-3 py-2"><strong>${escHtml(b.MaBH)}</strong><div class="text-[10px] text-slate-400">${escHtml(String(b.NgayTiepNhan).substring(0, 10))}</div></td>
-          <td class="px-3 py-2"><strong>${escHtml(b.TenKH)}</strong> (${escHtml(b.SDT)})<div class="text-[10px] text-slate-500">${escHtml(b.TenThietBi)} ${b.Serial ? '· SN: ' + escHtml(b.Serial) : ''}</div></td>
-          <td class="px-3 py-2">${escHtml(b.NoiDungLoi)}</td>
-          <td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${b.TrangThai === 'HOAN_THANH' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${escHtml(b.TrangThai)}</span></td>
-          <td class="px-3 py-2 text-right whitespace-nowrap">${b.AnhLoiID ? `<a href="${driveFullUrl(b.AnhLoiID)}" target="_blank" class="text-sky-600 font-semibold mr-2 underline">Ảnh</a>` : ''}${canCreateBH ? `<button onclick="openBaoHanhModal('${escHtml(b.MaBH)}')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">Sửa</button>` : ''}</td>
-        </tr>`).join('') : `<tr><td colspan="5" class="py-6 text-center text-slate-400">Chưa có phiếu bảo hành nào.</td></tr>`;
-    }
+    renderBhTableOnly_();
   };
+
+function renderBhTableOnly_() {
+  const tbody = document.getElementById('bh-table-body');
+  if (!tbody) return;
+  const canCreateBH = ['GIAM_DOC', 'KE_TOAN', 'KY_THUAT'].includes(STATE.user.vaiTro);
+  const allRows = (STATE.baoHanh || []).slice().reverse();
+  const rows = allRows.slice(0, getViewLimit_('BAO_HANH'));
+  tbody.innerHTML = rows.length ? rows.map((b) => `
+    <tr>
+      <td class="px-3 py-2"><strong>${escHtml(b.MaBH)}</strong><div class="text-[10px] text-slate-400">${escHtml(String(b.NgayTiepNhan).substring(0, 10))}</div></td>
+      <td class="px-3 py-2"><strong>${escHtml(b.TenKH)}</strong> (${escHtml(b.SDT)})<div class="text-[10px] text-slate-500">${escHtml(b.TenThietBi)} ${b.Serial ? '· SN: ' + escHtml(b.Serial) : ''}</div></td>
+      <td class="px-3 py-2">${escHtml(b.NoiDungLoi)}</td>
+      <td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${b.TrangThai === 'HOAN_THANH' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${escHtml(b.TrangThai)}</span></td>
+      <td class="px-3 py-2 text-right whitespace-nowrap">${b.AnhLoiID ? `<a href="${driveFullUrl(b.AnhLoiID)}" target="_blank" class="text-sky-600 font-semibold mr-2 underline">Ảnh</a>` : ''}${canCreateBH ? `<button onclick="openBaoHanhModal('${escHtml(b.MaBH)}')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">Sửa</button>` : ''}</td>
+    </tr>`).join('') + renderLoadMoreTr_('BAO_HANH', allRows.length, rows.length, 5, 'renderBhTableOnly_') : `<tr><td colspan="5" class="py-6 text-center text-slate-400">Chưa có phiếu bảo hành nào.</td></tr>`;
+}
 
   const drawBaoHanhUI = (syncing) => {
     const canCreateBH = ['GIAM_DOC', 'KE_TOAN', 'KY_THUAT'].includes(STATE.user.vaiTro);
