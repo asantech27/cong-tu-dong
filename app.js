@@ -2629,6 +2629,9 @@ function renderCongTrinhModalContent_() {
 
   const ctObj = CT_FORM.maCT ? STATE.congTrinh.find((x) => x.MaCT === CT_FORM.maCT) : null;
   const cps = CT_FORM.maCT ? STATE.chiPhiCongTrinh.filter((x) => x.MaCT === CT_FORM.maCT) : [];
+  const hasReservedOrUsed = CT_FORM.khoaSua ||
+    (ctObj && ['DA_CHOT_GIU_HANG', 'DANG_THI_CONG', 'NGHIEM_THU', 'HOAN_THANH'].includes(ctObj.TrangThaiTienDo)) ||
+    CT_FORM.items.some((x) => Number(x.SL_DaGiu || 0) > 0 || Number(x.SL_DaXuat || 0) > 0);
 
   const body = `
     <div class="space-y-3 text-xs">
@@ -2654,7 +2657,17 @@ function renderCongTrinhModalContent_() {
           </div>
           <input value="${escHtml(CT_FORM.diaChi)}" ${!canEditQuote ? 'disabled' : ''} oninput="CT_FORM.diaChi=this.value" placeholder="Ví dụ: 45 Đường số 3, Thảo Điền, Thủ Đức" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" />
         </div>
-        <div><label class="block text-[11px] font-semibold mb-1">Trạng thái tiến độ</label><select id="ct-tiendo" onchange="CT_FORM.tienDo=this.value" class="w-full px-2 py-1.5 rounded-lg border border-slate-300">${Object.keys(TIEN_DO_LABELS).map((k) => `<option value="${k}" ${CT_FORM.tienDo === k ? 'selected' : ''}>${TIEN_DO_LABELS[k]}</option>`).join('')}</select></div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Trạng thái tiến độ</label>
+          <select id="ct-tiendo" ${!canEditQuote && role !== 'KY_THUAT' ? 'disabled' : ''} onchange="CT_FORM.tienDo=this.value" class="w-full px-2 py-1.5 rounded-lg border border-slate-300">
+            ${Object.keys(TIEN_DO_LABELS).map((k) => {
+              const lockOpt = k === 'DA_CHOT_GIU_HANG' && !hasReservedOrUsed && CT_FORM.items.some((x) => !x.LaHangMucCong);
+              const label = lockOpt ? `${TIEN_DO_LABELS[k]} (dùng nút Chốt BG & Giữ hàng)` : TIEN_DO_LABELS[k];
+              return `<option value="${k}" ${CT_FORM.tienDo === k ? 'selected' : ''} ${lockOpt ? 'disabled' : ''}>${label}</option>`;
+            }).join('')}
+          </select>
+          ${!CT_FORM.khoaSua && CT_FORM.items.some((x) => !x.LaHangMucCong) ? `<p class="text-[10px] text-amber-700 mt-0.5">* Để giữ hàng kho: Lưu công trình rồi bấm nút <strong>Chốt BG &amp; Giữ hàng</strong> ở trên.</p>` : ''}
+        </div>
         <div class="flex items-end"><label class="inline-flex items-center gap-2 font-bold text-sky-800 pb-1.5"><input type="checkbox" ${CT_FORM.layVAT ? 'checked' : ''} ${!canEditQuote ? 'disabled' : ''} onchange="CT_FORM.layVAT=this.checked; renderCtSummary_();" /> Lấy hóa đơn VAT (${CT_FORM.thueSuatVAT}%)</label></div>
       </div>
 
@@ -2813,6 +2826,11 @@ async function removeCtImage_(idx) {
 
 async function submitCongTrinh_() {
   if (!CT_FORM.tenCT.trim()) return toast('Nhập tên công trình.', 'error');
+  const ctOld = CT_FORM.maCT ? STATE.congTrinh.find((x) => x.MaCT === CT_FORM.maCT) : null;
+  const oldStarted = ctOld && ['DA_CHOT_GIU_HANG', 'DANG_THI_CONG', 'NGHIEM_THU', 'HOAN_THANH'].includes(ctOld.TrangThaiTienDo);
+  if (!CT_FORM.khoaSua && !oldStarted && CT_FORM.tienDo === 'DA_CHOT_GIU_HANG' && CT_FORM.items.some((x) => !x.LaHangMucCong)) {
+    return toast('Để giữ hàng trong kho, hãy chọn "Khảo sát / Báo giá", bấm Lưu rồi bấm nút "Chốt BG & Giữ hàng".', 'error');
+  }
   showLoader('Đang lưu công trình...');
   try {
     const res = await apiCall('saveCongTrinh', {
