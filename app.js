@@ -1543,11 +1543,16 @@ async function submitQuickCustomer_(hasCb) {
 
 function openKhachHangListModal_() {
   const canEditKH = ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH'].includes(STATE.user.vaiTro);
+  const canImportKH = ['GIAM_DOC', 'KE_TOAN'].includes(STATE.user.vaiTro);
   const body = `
     <div class="space-y-3 text-xs">
       <div class="flex flex-wrap items-center gap-2">
         <input id="kh-list-search" oninput="renderKhachHangListRows_()" placeholder="Tìm mã KH, tên, SĐT, địa chỉ..."
-          class="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border border-slate-300 outline-none focus:ring-2 focus:ring-sky-500" />
+          class="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-slate-300 outline-none focus:ring-2 focus:ring-sky-500" />
+        ${canImportKH ? `
+          <button type="button" onclick="downloadKhachHangExcelTemplate_()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-semibold shrink-0">Mẫu Excel</button>
+          <label class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer shrink-0">Import Excel<input type="file" accept=".xlsx,.xls" class="hidden" onchange="handleImportKhachHangExcel_(this, true)" /></label>
+        ` : ''}
         ${canEditKH ? `<button type="button" onclick="openKhachHangFormModal_()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold shrink-0">+ Thêm KH</button>` : ''}
       </div>
       <div class="max-h-[60vh] overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100" id="kh-list-rows"></div>
@@ -4217,6 +4222,14 @@ function renderSysTools_() {
         <label class="inline-block px-3 py-2 rounded-lg bg-emerald-600 text-white font-semibold cursor-pointer">Chọn file Excel (.xlsx)<input type="file" accept=".xlsx,.xls" class="hidden" onchange="handleImportVatTuExcel_(this)" /></label>
       </div>
       <div class="bg-white rounded-2xl border p-4 space-y-2">
+        <div class="font-bold text-slate-900">Import Excel Danh mục Khách hàng</div>
+        <p class="text-slate-500">Cột Excel gồm: <code>MaKH, TenKH, SDT, NhomGia, DiaChi, MST, GhiChu</code> (để trống <code>MaKH</code> để tự sinh mã).</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="downloadKhachHangExcelTemplate_()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-semibold">Tải file mẫu (.xlsx)</button>
+          <label class="inline-block px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Chọn file Excel (.xlsx)<input type="file" accept=".xlsx,.xls" class="hidden" onchange="handleImportKhachHangExcel_(this)" /></label>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border p-4 space-y-2">
         <div class="font-bold text-slate-900">Đối chiếu lại tồn giữ (DaGiu)</div>
         <p class="text-slate-500">Tính lại số lượng <code>DaGiu</code> và <code>TonKhaDung</code> trên Kho khớp 100% với báo giá các công trình đang chạy.</p>
         <button onclick="runReconcileDaGiu_()" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold">Đối chiếu &amp; Sửa ngay</button>
@@ -4244,6 +4257,50 @@ async function handleImportVatTuExcel_(input) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
     const res = await apiCall('importVatTuBatch', { rows }, { isWrite: true });
     toast(`Import thành công! Thêm mới: ${res.inserted}, Cập nhật: ${res.updated}`, 'success');
+  } catch (err) { toast(err.message, 'error'); } finally { hideLoader(); input.value = ''; }
+}
+
+function downloadKhachHangExcelTemplate_() {
+  const sampleRows = [
+    { MaKH: '', TenKH: 'Anh Minh - Thao Dien', SDT: '0901234567', NhomGia: 'LE', DiaChi: '45 Duong so 3, Thu Duc', MST: '', GhiChu: 'Khach le (de trong MaKH de tu sinh)' },
+    { MaKH: '', TenKH: 'Cua Cuon Dai Phat', SDT: '0918765432', NhomGia: 'DL1', DiaChi: '120 Quoc lo 13, Binh Duong', MST: '0312345678', GhiChu: 'NhomGia nhap LE, DL1 hoac DL2' }
+  ];
+  const ws = XLSX.utils.json_to_sheet(sampleRows);
+  ws['!cols'] = [{ wch: 10 }, { wch: 26 }, { wch: 14 }, { wch: 10 }, { wch: 30 }, { wch: 14 }, { wch: 34 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'KhachHang');
+  XLSX.writeFile(wb, 'Mau_Import_KhachHang.xlsx');
+}
+
+async function handleImportKhachHangExcel_(input, refreshModal = false) {
+  const file = input.files?.[0];
+  if (!file) return;
+  showLoader('Đang đọc file Excel & import khách hàng...');
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: false, defval: '' });
+    const rows = rawRows.map((r) => ({
+      MaKH: String(r.MaKH ?? r['Mã KH'] ?? '').trim(),
+      TenKH: String(r.TenKH ?? r['Tên KH'] ?? r['Tên khách hàng'] ?? '').trim(),
+      SDT: String(r.SDT ?? r['SĐT'] ?? r['Số điện thoại'] ?? '').trim(),
+      NhomGia: String(r.NhomGia ?? r['Nhóm giá'] ?? 'LE').trim(),
+      DiaChi: String(r.DiaChi ?? r['Địa chỉ'] ?? '').trim(),
+      MST: String(r.MST ?? r['Mã số thuế'] ?? '').trim(),
+      GhiChu: String(r.GhiChu ?? r['Ghi chú'] ?? '').trim()
+    })).filter((r) => r.TenKH);
+
+    if (!rows.length) {
+      toast('Không tìm thấy dòng hợp lệ (cần có cột TenKH).', 'error');
+      return;
+    }
+
+    const res = await apiCall('importKhachHangBatch', { rows }, { isWrite: true });
+    if (Array.isArray(res.list)) STATE.khachHang = res.list;
+    toast(`Import KH thành công! Thêm mới: ${res.inserted}, Cập nhật: ${res.updated}`, 'success');
+    if (refreshModal && document.getElementById('kh-list-rows')) {
+      openKhachHangListModal_();
+    }
   } catch (err) { toast(err.message, 'error'); } finally { hideLoader(); input.value = ''; }
 }
 

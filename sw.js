@@ -1,7 +1,7 @@
 // Service Worker - App Quan Ly Cua & Cong Tu Dong
 const APP_VERSION = '2.1.1';
 const CACHE_PREFIX = 'cuacong-v21-cache-';
-const CACHE_NAME = CACHE_PREFIX + 'v5';
+const CACHE_NAME = CACHE_PREFIX + 'v6';
 
 const CORE_ASSETS = [
   './',
