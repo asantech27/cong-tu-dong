@@ -1541,6 +1541,77 @@ async function submitQuickCustomer_(hasCb) {
   }
 }
 
+function openQuickAddNccModal_() {
+  document.getElementById('quick-ncc-overlay')?.remove();
+  const sub = document.createElement('div');
+  sub.id = 'quick-ncc-overlay';
+  sub.className = 'fixed inset-0 z-[70] bg-slate-900/60 flex items-center justify-center p-4';
+  sub.innerHTML = `
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h4 class="text-sm font-bold text-slate-900">Tạo nhanh nhà cung cấp (NCC)</h4>
+        <button type="button" onclick="document.getElementById('quick-ncc-overlay').remove()" class="text-slate-500">✕</button>
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tên nhà cung cấp *</label>
+        <input id="qncc-ten" placeholder="Ví dụ: Công ty Motor Cổng ABC" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Số điện thoại</label>
+          <input id="qncc-sdt" type="tel" placeholder="Ví dụ: 0909111222" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Mã số thuế</label>
+          <input id="qncc-mst" placeholder="Ví dụ: 0312345678" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Địa chỉ</label>
+        <input id="qncc-dc" placeholder="Ví dụ: 15 Nguyễn Văn Linh, Q.7" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="document.getElementById('quick-ncc-overlay').remove()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold">Hủy</button>
+        <button type="button" onclick="submitQuickNcc_()" class="px-4 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold">Lưu NCC</button>
+      </div>
+    </div>`;
+  document.body.appendChild(sub);
+  setTimeout(() => document.getElementById('qncc-ten')?.focus(), 50);
+}
+
+async function submitQuickNcc_() {
+  const ten = document.getElementById('qncc-ten').value.trim();
+  if (!ten) return toast('Vui lòng nhập tên nhà cung cấp.', 'error');
+  const prevIds = new Set((STATE.doiTac || []).map((d) => d.MaDT));
+  showLoader('Đang lưu nhà cung cấp...');
+  try {
+    const list = await apiCall('saveDoiTac', {
+      TenDT: ten,
+      LoaiDT: 'NCC',
+      SDT: document.getElementById('qncc-sdt').value.trim(),
+      MST: document.getElementById('qncc-mst').value.trim(),
+      DiaChi: document.getElementById('qncc-dc').value.trim()
+    }, { isWrite: true });
+
+    if (Array.isArray(list)) STATE.doiTac = list;
+    const created = (STATE.doiTac || []).find((d) => !prevIds.has(d.MaDT)) ||
+      (STATE.doiTac || []).slice().reverse().find((d) => d.TenDT === ten && d.LoaiDT === 'NCC');
+
+    document.getElementById('quick-ncc-overlay')?.remove();
+    const sel = document.getElementById('pn-ncc');
+    if (sel) {
+      sel.innerHTML = `<option value="">-- Chọn nhà cung cấp --</option>` +
+        (STATE.doiTac || []).filter((d) => d.LoaiDT === 'NCC').map((d) => `<option value="${escHtml(d.MaDT)}">${escHtml(d.TenDT)}</option>`).join('');
+      if (created) sel.value = created.MaDT;
+    }
+    toast('Đã thêm NCC: ' + (created ? created.TenDT : ten), 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
 function openKhachHangListModal_() {
   const canEditKH = ['GIAM_DOC', 'KE_TOAN', 'KINH_DOANH'].includes(STATE.user.vaiTro);
   const canImportKH = ['GIAM_DOC', 'KE_TOAN'].includes(STATE.user.vaiTro);
@@ -2181,7 +2252,13 @@ function openPhieuNhapModal() {
     <div class="space-y-3 text-xs">
       <div class="grid sm:grid-cols-3 gap-2">
         <div><label class="block text-[11px] font-semibold mb-1">Ngày nhập</label><input id="pn-ngay" type="date" value="${todayStr()}" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" /></div>
-        <div><label class="block text-[11px] font-semibold mb-1">Nhà cung cấp</label><select id="pn-ncc" class="w-full px-2 py-1.5 rounded-lg border border-slate-300">${nccOpts}</select></div>
+        <div>
+          <div class="flex justify-between mb-1">
+            <label class="text-[11px] font-semibold">Nhà cung cấp</label>
+            <button type="button" onclick="openQuickAddNccModal_()" class="text-[11px] text-sky-600 font-bold">+ Tạo nhanh NCC</button>
+          </div>
+          <select id="pn-ncc" class="w-full px-2 py-1.5 rounded-lg border border-slate-300">${nccOpts}</select>
+        </div>
         <div><label class="block text-[11px] font-semibold mb-1">Số hóa đơn NCC</label><input id="pn-sohd" placeholder="Ví dụ: HD00089" class="w-full px-3 py-1.5 rounded-lg border border-slate-300" /></div>
       </div>
 
@@ -4217,16 +4294,19 @@ function renderSysTools_() {
   document.getElementById('bc-sub-content').innerHTML = `
     <div class="grid sm:grid-cols-2 gap-3 text-xs">
       <div class="bg-white rounded-2xl border p-4 space-y-2">
-        <div class="font-bold text-slate-900">Import Excel Bảng giá / Vật tư</div>
-        <p class="text-slate-500">Cột Excel gồm: <code>MaVT, TenVT, NhomHang, LoaiVT, DonViTinh, GiaBanLe, GiaDL1, GiaDL2, GiaVonBQ</code>.</p>
-        <label class="inline-block px-3 py-2 rounded-lg bg-emerald-600 text-white font-semibold cursor-pointer">Chọn file Excel (.xlsx)<input type="file" accept=".xlsx,.xls" class="hidden" onchange="handleImportVatTuExcel_(this)" /></label>
-      </div>
-      <div class="bg-white rounded-2xl border p-4 space-y-2">
         <div class="font-bold text-slate-900">Import Excel Danh mục Khách hàng</div>
         <p class="text-slate-500">Cột Excel gồm: <code>MaKH, TenKH, SDT, NhomGia, DiaChi, MST, GhiChu</code> (để trống <code>MaKH</code> để tự sinh mã).</p>
         <div class="flex flex-wrap gap-2">
           <button type="button" onclick="downloadKhachHangExcelTemplate_()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-semibold">Tải file mẫu (.xlsx)</button>
           <label class="inline-block px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Chọn file Excel (.xlsx)<input type="file" accept=".xlsx,.xls" class="hidden" onchange="handleImportKhachHangExcel_(this)" /></label>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border p-4 space-y-2">
+        <div class="font-bold text-slate-900">Import Excel Nhà cung cấp / Đối tác</div>
+        <p class="text-slate-500">Cột Excel gồm: <code>MaDT, TenDT, LoaiDT, SDT, DiaChi, MST, SoTaiKhoan, NganHang, GhiChu</code> (<code>LoaiDT</code>: <code>NCC</code> hoặc <code>THO_PHU</code>).</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="downloadDoiTacExcelTemplate_()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-semibold">Tải file mẫu (.xlsx)</button>
+          <label class="inline-block px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Chọn file Excel (.xlsx)<input type="file" accept=".xlsx,.xls" class="hidden" onchange="handleImportDoiTacExcel_(this)" /></label>
         </div>
       </div>
       <div class="bg-white rounded-2xl border p-4 space-y-2">
@@ -4301,6 +4381,49 @@ async function handleImportKhachHangExcel_(input, refreshModal = false) {
     if (refreshModal && document.getElementById('kh-list-rows')) {
       openKhachHangListModal_();
     }
+  } catch (err) { toast(err.message, 'error'); } finally { hideLoader(); input.value = ''; }
+}
+
+function downloadDoiTacExcelTemplate_() {
+  const sampleRows = [
+    { MaDT: '', TenDT: 'Cong ty Motor Cong Roger VN', LoaiDT: 'NCC', SDT: '0909111222', DiaChi: '15 Nguyen Van Linh, Q.7, TP.HCM', MST: '0309998887', SoTaiKhoan: '0071000123456', NganHang: 'Vietcombank', GhiChu: 'De trong MaDT de tu sinh; LoaiDT: NCC hoac THO_PHU' },
+    { MaDT: '', TenDT: 'Doi tho han Anh Tuan', LoaiDT: 'THO_PHU', SDT: '0912333444', DiaChi: 'Binh Thanh, TP.HCM', MST: '', SoTaiKhoan: '1903344556677', NganHang: 'Techcombank', GhiChu: 'Tho gia cong co khi' }
+  ];
+  const ws = XLSX.utils.json_to_sheet(sampleRows);
+  ws['!cols'] = [{ wch: 10 }, { wch: 28 }, { wch: 10 }, { wch: 14 }, { wch: 30 }, { wch: 14 }, { wch: 18 }, { wch: 16 }, { wch: 34 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'DoiTac');
+  XLSX.writeFile(wb, 'Mau_Import_NhaCungCap_DoiTac.xlsx');
+}
+
+async function handleImportDoiTacExcel_(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  showLoader('Đang đọc file Excel & import nhà cung cấp...');
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: false, defval: '' });
+    const rows = rawRows.map((r) => ({
+      MaDT: String(r.MaDT ?? r['Mã ĐT'] ?? r['Mã NCC'] ?? '').trim(),
+      TenDT: String(r.TenDT ?? r['Tên ĐT'] ?? r['Tên NCC'] ?? r['Tên nhà cung cấp'] ?? '').trim(),
+      LoaiDT: String(r.LoaiDT ?? r['Loại'] ?? 'NCC').trim(),
+      SDT: String(r.SDT ?? r['SĐT'] ?? r['Số điện thoại'] ?? '').trim(),
+      DiaChi: String(r.DiaChi ?? r['Địa chỉ'] ?? '').trim(),
+      MST: String(r.MST ?? r['Mã số thuế'] ?? '').trim(),
+      SoTaiKhoan: String(r.SoTaiKhoan ?? r['Số tài khoản'] ?? '').trim(),
+      NganHang: String(r.NganHang ?? r['Ngân hàng'] ?? '').trim(),
+      GhiChu: String(r.GhiChu ?? r['Ghi chú'] ?? '').trim()
+    })).filter((r) => r.TenDT);
+
+    if (!rows.length) {
+      toast('Không tìm thấy dòng hợp lệ (cần có cột TenDT).', 'error');
+      return;
+    }
+
+    const res = await apiCall('importDoiTacBatch', { rows }, { isWrite: true });
+    if (Array.isArray(res.list)) STATE.doiTac = res.list;
+    toast(`Import NCC/Đối tác thành công! Thêm mới: ${res.inserted}, Cập nhật: ${res.updated}`, 'success');
   } catch (err) { toast(err.message, 'error'); } finally { hideLoader(); input.value = ''; }
 }
 
